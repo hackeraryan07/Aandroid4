@@ -565,8 +565,8 @@ public class FluffyPuppyRenderer {
         }
 
         if (blinking) {
-            float openFrac = Math.abs(blinkProgress * 2f - 1f);
-            if (openFrac < 0.25f) {
+            float openFrac = Math.min(1f, Math.abs(1f - blinkProgress));
+            if (openFrac < 0.22f) {
                 drawSleepyEyeCurve(canvas, leftX, eyeY, eyeRx, r, dp);
                 drawSleepyEyeCurve(canvas, rightX, eyeY, eyeRx, r, dp);
                 return;
@@ -590,26 +590,38 @@ public class FluffyPuppyRenderer {
         tempRect2.set(ex - rx * 0.78f, ey - ry * 0.25f, ex + rx * 0.78f, ey + ry * 0.86f);
         canvas.drawOval(tempRect2, eyeWarmPaint);
 
-        // Main crisp white catchlight dot at upper-left
+        // Main crisp white catchlight at upper-left (scaled cleanly during blinks)
+        float shineRx = rx * 0.31f;
+        float shineRy = Math.min(shineRx, ry * 0.31f);
         highlightPaint.setAlpha(248);
-        canvas.drawCircle(ex - rx * 0.34f, ey - ry * 0.34f, rx * 0.31f, highlightPaint);
+        tempRect.set(
+                ex - rx * 0.34f - shineRx, ey - ry * 0.34f - shineRy,
+                ex - rx * 0.34f + shineRx, ey - ry * 0.34f + shineRy
+        );
+        canvas.drawOval(tempRect, highlightPaint);
 
         // Subtle secondary micro sparkle dot at lower-right
+        float miniRx = rx * 0.13f;
+        float miniRy = Math.min(miniRx, ry * 0.13f);
         highlightPaint.setAlpha(155);
-        canvas.drawCircle(ex + rx * 0.32f, ey + ry * 0.38f, rx * 0.13f, highlightPaint);
+        tempRect.set(
+                ex + rx * 0.32f - miniRx, ey + ry * 0.38f - miniRy,
+                ex + rx * 0.32f + miniRx, ey + ry * 0.38f + miniRy
+        );
+        canvas.drawOval(tempRect, highlightPaint);
         highlightPaint.setAlpha(255);
 
         if (watery) {
             highlightPaint.setAlpha(210);
-            canvas.drawCircle(ex, ey + ry * 0.62f, rx * 0.24f, highlightPaint);
+            canvas.drawCircle(ex, ey + ry * 0.62f, Math.min(rx, ry) * 0.24f, highlightPaint);
             highlightPaint.setAlpha(255);
         }
 
         // Upper lid mask when annoyed or focused
         if (lidRatio < 0.99f) {
             float cutY = ey - ry + (ry * 2f) * (1f - lidRatio);
-            canvas.clipRect(ex - rx * 1.15f, ey - ry * 1.2f, ex + rx * 1.15f, cutY);
-            canvas.drawColor(Color.parseColor("#FFF9F0"));
+            tempRect.set(ex - rx * 1.15f, ey - ry * 1.2f, ex + rx * 1.15f, cutY);
+            canvas.drawRect(tempRect, furFillPaint);
             canvas.restore();
             featureStrokePaint.setColor(Color.parseColor("#6D4E45"));
             featureStrokePaint.setStrokeWidth(Math.max(1.8f * dp, rx * 0.18f));
