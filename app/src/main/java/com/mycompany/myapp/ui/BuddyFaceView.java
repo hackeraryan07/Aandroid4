@@ -26,6 +26,7 @@ import com.mycompany.myapp.ota.OtaUpdateManager;
 
 import java.io.File;
 import java.text.SimpleDateFormat;
+import java.util.Calendar;
 import java.util.Date;
 import java.util.Locale;
 import java.util.Random;
@@ -45,6 +46,8 @@ public class BuddyFaceView extends View {
         void onVoiceToggled(boolean enabled);
         void onNightDimToggled(boolean enabled);
         void onWaterReminderToggled(boolean enabled);
+        void onAutoShowToggled(boolean enabled);
+        void onFocusSessionCompleted(int minutes);
         void onXpChanged(int xp);
         void onCheckOtaRequested();
         void onStartOtaDownloadRequested(OtaUpdateManager.ReleaseInfo release);
@@ -59,9 +62,12 @@ public class BuddyFaceView extends View {
     private static final int TEXT_PRIMARY = Color.parseColor("#F1F5F9");
     private static final int TEXT_MUTED = Color.parseColor("#94A3B8");
 
-    private static final long IDLE_SLEEP_MS = 120_000L;
+    private static final long NIGHT_IDLE_SLEEP_MS = 300_000L;
     private static final long MOOD_RECOVER_MS = 3_600L;
     private static final long WATER_INTERVAL_MS = 30 * 60_000L;
+    private static final long AUTO_TICKER_INTERVAL_MS = 18_000L;
+    private static final long AUTO_SHOW_BUDDY_MS = 38_000L;
+    private static final long AUTO_SHOW_CLOCK_MS = 12_000L;
     private static final int PARTICLE_COUNT = 22;
     private static final int CONFETTI_COUNT = 32;
 
@@ -124,11 +130,13 @@ public class BuddyFaceView extends View {
     private final RectF themeBtnRect = new RectF();
     private final RectF hatBtnRect = new RectF();
     private final RectF coolBtnRect = new RectF();
+    private final RectF sleepBtnRect = new RectF();
     private final RectF quoteBtnRect = new RectF();
     private final RectF soundBtnRect = new RectF();
     private final RectF voiceBtnRect = new RectF();
     private final RectF ambientBtnRect = new RectF();
     private final RectF waterBtnRect = new RectF();
+    private final RectF autoShowBtnRect = new RectF();
     private final RectF dimBtnRect = new RectF();
     private final RectF awakeBtnRect = new RectF();
 
@@ -264,8 +272,19 @@ public class BuddyFaceView extends View {
     private boolean keepAwake = true;
     private boolean nightDim = false;
     private boolean waterReminderOn = true;
+    private boolean autoShowOn = true;
+    private boolean autoClockPreviewActive = false;
+    private long nextAutoShowToggleMs = SystemClock.uptimeMillis() + AUTO_SHOW_BUDDY_MS;
+    private long nextTickerMs = SystemClock.uptimeMillis() + 6_000L;
+    private int tickerIndex = 0;
     private long nextWaterReminderMs = SystemClock.uptimeMillis() + WATER_INTERVAL_MS;
     private int xp = 0;
+    private int todayFocusMinutes = 0;
+    private int todayFocusSessions = 0;
+    private String weatherSummary = "";
+    private boolean weatherRainy = false;
+    private boolean weatherCold = false;
+    private final Calendar calendar = Calendar.getInstance();
 
     // Pomodoro Focus state
     private int focusMinutes = 25;
@@ -426,19 +445,39 @@ public class BuddyFaceView extends View {
     }
 
     public void applySavedState(BuddyTheme theme, BuddyAccessory accessory, boolean muted,
-                                boolean keepAwake, boolean nightDim, boolean waterOn, int xp,
-                                String appVersionName) {
+                                boolean keepAwake, boolean nightDim, boolean waterOn,
+                                boolean autoShowOn, int xp, int todayFocusMinutes,
+                                int todayFocusSessions, String appVersionName) {
         this.theme = theme;
         this.accessory = accessory;
         this.muted = muted;
         this.keepAwake = keepAwake;
         this.nightDim = nightDim;
         this.waterReminderOn = waterOn;
+        this.autoShowOn = autoShowOn;
         this.xp = xp;
+        this.todayFocusMinutes = todayFocusMinutes;
+        this.todayFocusSessions = todayFocusSessions;
         if (appVersionName != null) {
             this.otaCurrentVersion = appVersionName;
         }
         rebuildBgGlow(getWidth(), getHeight());
+        invalidate();
+    }
+
+    public void setWeatherInfo(String summary, boolean rainy, boolean cold) {
+        this.weatherSummary = summary != null ? summary : "";
+        this.weatherRainy = rainy;
+        this.weatherCold = cold;
+        if (!this.weatherSummary.isEmpty() && deskMode == DeskMode.BUDDY && !menuOpen) {
+            if (rainy) {
+                showStatus("Rainy outside (" + this.weatherSummary + ") — cozy desk time!", 4200L);
+            } else if (cold) {
+                showStatus("Chilly outside (" + this.weatherSummary + ") — stay warm!", 4200L);
+            } else {
+                showStatus("Outside right now: " + this.weatherSummary, 3800L);
+            }
+        }
         invalidate();
     }
 
@@ -555,27 +594,30 @@ public class BuddyFaceView extends View {
         }
         y += rowH + mGap * 1.2f;
 
-        // Section 2: Style & Fun (4 buttons)
+        // Section 2: Style & Fun (5 buttons)
         menuStyleLabelY = y + labelH * 0.75f;
         y += labelH;
-        float styleW = (innerW - mGap * 3f) / 4f;
+        float styleW = (innerW - mGap * 4f) / 5f;
         themeBtnRect.set(innerLeft, y, innerLeft + styleW, y + rowH);
         hatBtnRect.set(themeBtnRect.right + mGap, y, themeBtnRect.right + mGap + styleW, y + rowH);
         coolBtnRect.set(hatBtnRect.right + mGap, y, hatBtnRect.right + mGap + styleW, y + rowH);
-        quoteBtnRect.set(coolBtnRect.right + mGap, y, coolBtnRect.right + mGap + styleW, y + rowH);
+        sleepBtnRect.set(coolBtnRect.right + mGap, y, coolBtnRect.right + mGap + styleW, y + rowH);
+        quoteBtnRect.set(sleepBtnRect.right + mGap, y, sleepBtnRect.right + mGap + styleW, y + rowH);
         y += rowH + mGap * 1.2f;
 
-        // Section 3: Audio & Desk (2 rows of 3 buttons)
+        // Section 3: Audio & Desk (Row 3A: 4 buttons, Row 3B: 3 buttons)
         menuAudioLabelY = y + labelH * 0.75f;
         y += labelH;
-        float audioW = (innerW - mGap * 2f) / 3f;
-        soundBtnRect.set(innerLeft, y, innerLeft + audioW, y + rowH);
-        voiceBtnRect.set(soundBtnRect.right + mGap, y, soundBtnRect.right + mGap + audioW, y + rowH);
-        ambientBtnRect.set(voiceBtnRect.right + mGap, y, voiceBtnRect.right + mGap + audioW, y + rowH);
+        float audio4W = (innerW - mGap * 3f) / 4f;
+        soundBtnRect.set(innerLeft, y, innerLeft + audio4W, y + rowH);
+        voiceBtnRect.set(soundBtnRect.right + mGap, y, soundBtnRect.right + mGap + audio4W, y + rowH);
+        ambientBtnRect.set(voiceBtnRect.right + mGap, y, voiceBtnRect.right + mGap + audio4W, y + rowH);
+        waterBtnRect.set(ambientBtnRect.right + mGap, y, ambientBtnRect.right + mGap + audio4W, y + rowH);
         y += rowH + mGap;
-        waterBtnRect.set(innerLeft, y, innerLeft + audioW, y + rowH);
-        dimBtnRect.set(waterBtnRect.right + mGap, y, waterBtnRect.right + mGap + audioW, y + rowH);
-        awakeBtnRect.set(dimBtnRect.right + mGap, y, dimBtnRect.right + mGap + audioW, y + rowH);
+        float audio3W = (innerW - mGap * 2f) / 3f;
+        autoShowBtnRect.set(innerLeft, y, innerLeft + audio3W, y + rowH);
+        dimBtnRect.set(autoShowBtnRect.right + mGap, y, autoShowBtnRect.right + mGap + audio3W, y + rowH);
+        awakeBtnRect.set(dimBtnRect.right + mGap, y, dimBtnRect.right + mGap + audio3W, y + rowH);
 
         // OTA Update card layout
         float otaW = Math.min(w - 40f * dp, 420f * dp);
@@ -646,10 +688,30 @@ public class BuddyFaceView extends View {
             }
         }
 
+        // Only auto-sleep late at night (11:30 PM - 6:00 AM) after 5 mins untouched; stay active all day!
         if (deskMode == DeskMode.BUDDY && !menuOpen && !isCharging && currentMood == BuddyMood.NEUTRAL
-                && (now - lastInteractionMs) > IDLE_SLEEP_MS) {
+                && isLateNight() && (now - lastInteractionMs) > NIGHT_IDLE_SLEEP_MS) {
             currentMood = BuddyMood.SLEEPY;
+            autoClockPreviewActive = false;
             soundEffects.playSleepyYawn();
+        }
+
+        // AutoShow smart desk cycle: alternates lively Buddy and useful Big Clock+Weather view
+        if (autoShowOn && deskMode == DeskMode.BUDDY && !menuOpen && !otaCardOpen
+                && currentMood != BuddyMood.SLEEPY && now >= nextAutoShowToggleMs) {
+            autoClockPreviewActive = !autoClockPreviewActive;
+            nextAutoShowToggleMs = now + (autoClockPreviewActive ? AUTO_SHOW_CLOCK_MS : AUTO_SHOW_BUDDY_MS);
+        } else if (!autoShowOn || deskMode != DeskMode.BUDDY || currentMood == BuddyMood.SLEEPY) {
+            autoClockPreviewActive = false;
+        }
+
+        // Auto-rotating useful desk ticker (coaching, focus stats, posture, weather, quotes)
+        if (deskMode == DeskMode.BUDDY && !menuOpen && !otaCardOpen
+                && currentMood != BuddyMood.SLEEPY && now >= nextTickerMs) {
+            nextTickerMs = now + AUTO_TICKER_INTERVAL_MS;
+            if (now >= statusExpiresAtMs) {
+                showStatus(buildNextUsefulTicker(), 9_500L);
+            }
         }
 
         if (waterReminderOn && now >= nextWaterReminderMs) {
@@ -666,10 +728,15 @@ public class BuddyFaceView extends View {
             if (focusRemainingMs <= 0L) {
                 focusRemainingMs = 0L;
                 focusRunning = false;
+                todayFocusMinutes += focusMinutes;
+                todayFocusSessions += 1;
+                if (hostCallbacks != null) {
+                    hostCallbacks.onFocusSessionCompleted(focusMinutes);
+                }
                 addXp(50);
                 setMoodTemporary(BuddyMood.CELEBRATE, 4500L);
                 triggerConfetti();
-                showStatus("Focus complete! +50 XP! Take a 5m break!", 5000L);
+                showStatus("Focus complete! +50 XP! Today: " + todayFocusMinutes + "m", 5500L);
                 soundEffects.playPomodoroComplete();
                 voiceHelper.speak("Focus session complete! Great job!");
             }
@@ -677,21 +744,32 @@ public class BuddyFaceView extends View {
             lastFocusTickMs = now;
         }
 
-        // Autonomous lifelike idle micro-expressions (like Eilik / Mochi / Kawaii Face)
+        // Autonomous lifelike idle skits & expressions so Buddy feels active on your desk
         if (deskMode == DeskMode.BUDDY && !menuOpen && !otaCardOpen && !fingerActive
                 && currentMood == BuddyMood.NEUTRAL && now >= nextAutoLifeMs) {
             scheduleNextAutoLife(now);
-            int roll = random.nextInt(4);
+            int roll = random.nextInt(6);
             if (roll == 0) {
-                setMoodTemporary(BuddyMood.WINK, 1800L);
+                setMoodTemporary(BuddyMood.WINK, 1900L);
             } else if (roll == 1) {
+                // Check the corner clock!
                 setMoodTemporary(BuddyMood.CURIOUS, 2400L);
-                targetLookX = random.nextBoolean() ? -0.78f : 0.78f;
-                targetLookY = -0.15f;
+                targetLookX = -0.78f;
+                targetLookY = -0.68f;
             } else if (roll == 2) {
-                setMoodTemporary(BuddyMood.SILLY, 2000L);
+                setMoodTemporary(BuddyMood.SILLY, 2100L);
+            } else if (roll == 3) {
+                // Mini study/reading skit
+                setMoodTemporary(BuddyMood.FOCUSED, 3200L);
+                targetLookX = -0.45f;
+                targetLookY = 0.25f;
+            } else if (roll == 4) {
+                setMoodTemporary(BuddyMood.HAPPY, 2500L);
             } else {
-                setMoodTemporary(BuddyMood.HAPPY, 2200L);
+                // Curious peek right
+                setMoodTemporary(BuddyMood.CURIOUS, 2300L);
+                targetLookX = 0.80f;
+                targetLookY = -0.10f;
             }
         }
 
@@ -869,6 +947,51 @@ public class BuddyFaceView extends View {
         nextAutoLifeMs = now + 7500L + random.nextInt(6500);
     }
 
+    private boolean isLateNight() {
+        calendar.setTimeInMillis(System.currentTimeMillis());
+        int hour = calendar.get(Calendar.HOUR_OF_DAY);
+        return hour >= 23 || hour < 6;
+    }
+
+    private String buildNextUsefulTicker() {
+        calendar.setTimeInMillis(System.currentTimeMillis());
+        int hour = calendar.get(Calendar.HOUR_OF_DAY);
+        int minute = calendar.get(Calendar.MINUTE);
+        int slot = tickerIndex % 5;
+        tickerIndex++;
+
+        if (slot == 0) {
+            if (!weatherSummary.isEmpty()) {
+                return "Weather outside: " + weatherSummary;
+            }
+            return "Time check: " + (60 - minute) + "m left in this hour";
+        } else if (slot == 1) {
+            if (todayFocusMinutes > 0) {
+                return "Today's Focus: " + todayFocusMinutes + "m (" + todayFocusSessions + " sessions) • Keep going!";
+            }
+            return "Ready for a 25m study sprint? Open Menu -> Focus";
+        } else if (slot == 2) {
+            if (waterReminderOn) {
+                long minsLeft = Math.max(1L, (nextWaterReminderMs - SystemClock.uptimeMillis()) / 60_000L);
+                return "Next water break in " + minsLeft + "m • Stay hydrated 💧";
+            }
+            return "20-20-20 Eye Rule: Look 20 ft away for 20s!";
+        } else if (slot == 3) {
+            if (hour >= 6 && hour < 12) {
+                return "Good morning! Prioritize your #1 goal today.";
+            } else if (hour >= 12 && hour < 17) {
+                return "Afternoon check-in: Stretch your back & relax shoulders!";
+            } else if (hour >= 17 && hour < 22) {
+                return "Evening focus! Put on Rain or Cozy Hum in Menu.";
+            } else {
+                return "Late night mode — take care of your eyes & rest soon!";
+            }
+        } else {
+            lastQuote = QuoteRepository.nextRandom(lastQuote);
+            return lastQuote;
+        }
+    }
+
     @Override
     protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
@@ -916,7 +1039,11 @@ public class BuddyFaceView extends View {
                 break;
             case BUDDY:
             default:
-                drawFace(canvas, w * 0.5f, h * 0.50f, Math.min(w, h) * 0.96f, dp, true);
+                if (autoClockPreviewActive) {
+                    drawClockMode(canvas, w, h, dp);
+                } else {
+                    drawFace(canvas, w * 0.5f, h * 0.50f, Math.min(w, h) * 0.96f, dp, true);
+                }
                 break;
         }
         canvas.restore();
@@ -1617,9 +1744,15 @@ public class BuddyFaceView extends View {
         canvas.drawText(cachedSecStr, clockX + timeW + 10f * dp, clockY - 4f * dp, datePaint);
 
         datePaint.setColor(TEXT_MUTED);
-        datePaint.setTextSize(17f * dp);
-        canvas.drawText(cachedDateStr + "  •  " + (isCharging ? "Charging " : "") + batteryPercent + "%",
-                clockX, clockY + 34f * dp, datePaint);
+        datePaint.setTextSize(15.5f * dp);
+        StringBuilder meta = new StringBuilder(cachedDateStr);
+        if (!weatherSummary.isEmpty()) {
+            meta.append("  •  ").append(weatherSummary);
+        }
+        if (todayFocusMinutes > 0) {
+            meta.append("  •  Focus ").append(todayFocusMinutes).append("m");
+        }
+        canvas.drawText(meta.toString(), clockX, clockY + 34f * dp, datePaint);
 
         drawFace(canvas, w * 0.77f, h * 0.52f, Math.min(w, h) * 0.48f, dp, true);
     }
@@ -1716,14 +1849,16 @@ public class BuddyFaceView extends View {
     private void drawMinimalTopHud(Canvas canvas, int w, int h, float dp) {
         float pad = 14f * dp;
 
-        // Top-left minimal clock & date (hidden in big Clock mode to avoid duplicate)
-        if (deskMode != DeskMode.CLOCK) {
+        // Top-left minimal clock, date & weather (hidden in big Clock mode to avoid duplicate)
+        boolean showingBigClock = (deskMode == DeskMode.CLOCK) || (deskMode == DeskMode.BUDDY && autoClockPreviewActive);
+        if (!showingBigClock) {
             clockPaint.setColor(deskMode == DeskMode.LAMP ? Color.rgb(24, 24, 28) : TEXT_PRIMARY);
             datePaint.setColor(deskMode == DeskMode.LAMP ? Color.rgb(55, 55, 62) : TEXT_MUTED);
             clockPaint.setTextSize(20f * dp);
             datePaint.setTextSize(11.5f * dp);
             canvas.drawText(cachedTimeStr, pad, pad + 19f * dp, clockPaint);
-            canvas.drawText(cachedDateStr, pad, pad + 35f * dp, datePaint);
+            String subLine = weatherSummary.isEmpty() ? cachedDateStr : (cachedDateStr + "  •  " + weatherSummary);
+            canvas.drawText(subLine, pad, pad + 35f * dp, datePaint);
         }
 
         // Top-right: Battery badge + SINGLE Menu button
@@ -1783,19 +1918,21 @@ public class BuddyFaceView extends View {
             drawPill(canvas, modeBtnRects[i], modes[i].label, deskMode == modes[i]);
         }
 
-        // Style & Fun row
+        // Style & Fun row (5 pills)
         drawPill(canvas, themeBtnRect, theme.label, false);
         drawPill(canvas, hatBtnRect, accessory.label, accessory != BuddyAccessory.NONE);
-        drawPill(canvas, coolBtnRect, "Cool Shades", currentMood == BuddyMood.COOL);
+        drawPill(canvas, coolBtnRect, "Cool", currentMood == BuddyMood.COOL);
+        drawPill(canvas, sleepBtnRect, "Sleep", currentMood == BuddyMood.SLEEPY);
         drawPill(canvas, quoteBtnRect, "Quote ✨", false);
 
-        // Audio & Desk rows
+        // Audio & Desk rows (4 + 3 pills)
         drawPill(canvas, soundBtnRect, muted ? "Sound: Off" : "Sound: On", !muted);
         drawPill(canvas, voiceBtnRect, voiceHelper.isEnabled() ? "Voice: On" : "Voice: Off", voiceHelper.isEnabled());
         drawPill(canvas, ambientBtnRect, ambientPlayer.getMode().label,
                 ambientPlayer.getMode() != AmbientSoundPlayer.AmbientMode.OFF);
-
         drawPill(canvas, waterBtnRect, waterReminderOn ? "Water: On" : "Water: Off", waterReminderOn);
+
+        drawPill(canvas, autoShowBtnRect, autoShowOn ? "AutoShow: On" : "AutoShow: Off", autoShowOn);
         drawPill(canvas, dimBtnRect, nightDim ? "Dim: On" : "Dim: Off", nightDim);
         drawPill(canvas, awakeBtnRect, keepAwake ? "Awake: On" : "Awake: Off", keepAwake);
     }
@@ -2075,6 +2212,12 @@ public class BuddyFaceView extends View {
             toggleCoolMode();
             return true;
         }
+        if (sleepBtnRect.contains(x, y)) {
+            toggleSleepMode();
+            menuOpen = false;
+            invalidate();
+            return true;
+        }
         if (quoteBtnRect.contains(x, y)) {
             lastQuote = QuoteRepository.nextRandom(lastQuote);
             menuOpen = false;
@@ -2116,6 +2259,16 @@ public class BuddyFaceView extends View {
                 soundEffects.playTapClick();
             }
             if (hostCallbacks != null) hostCallbacks.onWaterReminderToggled(waterReminderOn);
+            invalidate();
+            return true;
+        }
+        if (autoShowBtnRect.contains(x, y)) {
+            autoShowOn = !autoShowOn;
+            autoClockPreviewActive = false;
+            nextAutoShowToggleMs = SystemClock.uptimeMillis() + AUTO_SHOW_BUDDY_MS;
+            if (hostCallbacks != null) hostCallbacks.onAutoShowToggled(autoShowOn);
+            soundEffects.playTapClick();
+            showStatus(autoShowOn ? "AutoShow ON: cycles Buddy & Big Clock!" : "AutoShow OFF", 2400L);
             invalidate();
             return true;
         }
@@ -2295,6 +2448,22 @@ public class BuddyFaceView extends View {
         }
     }
 
+    private void toggleSleepMode() {
+        lastInteractionMs = SystemClock.uptimeMillis();
+        if (currentMood == BuddyMood.SLEEPY) {
+            setMoodTemporary(BuddyMood.HAPPY, 2600L);
+            showStatus("I'm awake!", 2200L);
+            soundEffects.playHappyChirp();
+        } else {
+            currentMood = BuddyMood.SLEEPY;
+            moodExpiresAtMs = 0L;
+            autoClockPreviewActive = false;
+            showStatus("Taking a nap... Zzz", 2200L);
+            soundEffects.playSleepyYawn();
+        }
+        invalidate();
+    }
+
     private void toggleCoolMode() {
         lastInteractionMs = SystemClock.uptimeMillis();
         if (currentMood == BuddyMood.COOL) {
@@ -2370,6 +2539,10 @@ public class BuddyFaceView extends View {
                         return true;
                     }
                     if (deskMode == DeskMode.BUDDY) {
+                        if (autoClockPreviewActive) {
+                            autoClockPreviewActive = false;
+                            nextAutoShowToggleMs = now + AUTO_SHOW_BUDDY_MS;
+                        }
                         handleBuddyTapReaction(x, y);
                     } else if (deskMode == DeskMode.CLOCK && x > getWidth() * 0.55f) {
                         setMoodTemporary(BuddyMood.LOVE, 2600L);

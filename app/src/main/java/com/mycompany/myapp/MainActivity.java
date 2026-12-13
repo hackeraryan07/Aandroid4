@@ -18,10 +18,14 @@ import com.mycompany.myapp.buddy.BuddyTheme;
 import com.mycompany.myapp.hardware.AmbientSoundPlayer;
 import com.mycompany.myapp.hardware.SoundEffects;
 import com.mycompany.myapp.hardware.VoiceHelper;
+import com.mycompany.myapp.hardware.WeatherHelper;
 import com.mycompany.myapp.ota.OtaUpdateManager;
 import com.mycompany.myapp.ui.BuddyFaceView;
 
 import java.io.File;
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.Locale;
 
 /**
  * Fullscreen landscape host activity for Desk Buddy.
@@ -39,12 +43,17 @@ public class MainActivity extends Activity implements BuddyFaceView.HostCallback
     private static final String KEY_VOICE = "voice";
     private static final String KEY_NIGHT_DIM = "night_dim";
     private static final String KEY_WATER = "water_reminder";
+    private static final String KEY_AUTO_SHOW = "auto_show";
     private static final String KEY_XP = "xp";
+    private static final String KEY_FOCUS_DATE = "focus_date";
+    private static final String KEY_FOCUS_MINS = "focus_mins";
+    private static final String KEY_FOCUS_SESSIONS = "focus_sessions";
 
     private SharedPreferences prefs;
     private SoundEffects soundEffects;
     private AmbientSoundPlayer ambientPlayer;
     private VoiceHelper voiceHelper;
+    private WeatherHelper weatherHelper;
     private OtaUpdateManager otaManager;
     private BuddyFaceView buddyFaceView;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
@@ -89,7 +98,22 @@ public class MainActivity extends Activity implements BuddyFaceView.HostCallback
         boolean voiceEnabled = prefs.getBoolean(KEY_VOICE, true);
         boolean nightDim = prefs.getBoolean(KEY_NIGHT_DIM, false);
         boolean waterOn = prefs.getBoolean(KEY_WATER, true);
+        boolean autoShowOn = prefs.getBoolean(KEY_AUTO_SHOW, true);
         int xp = prefs.getInt(KEY_XP, 0);
+
+        String todayKey = new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date());
+        int todayFocusMins = 0;
+        int todayFocusSessions = 0;
+        if (todayKey.equals(prefs.getString(KEY_FOCUS_DATE, ""))) {
+            todayFocusMins = prefs.getInt(KEY_FOCUS_MINS, 0);
+            todayFocusSessions = prefs.getInt(KEY_FOCUS_SESSIONS, 0);
+        } else {
+            prefs.edit()
+                    .putString(KEY_FOCUS_DATE, todayKey)
+                    .putInt(KEY_FOCUS_MINS, 0)
+                    .putInt(KEY_FOCUS_SESSIONS, 0)
+                    .apply();
+        }
 
         BuddyTheme savedTheme = readEnum(BuddyTheme.class, prefs.getString(KEY_THEME, null), BuddyTheme.SKY_CYAN);
         BuddyAccessory savedAccessory = readEnum(BuddyAccessory.class, prefs.getString(KEY_ACCESSORY, null), BuddyAccessory.CAT_EARS);
@@ -113,19 +137,22 @@ public class MainActivity extends Activity implements BuddyFaceView.HostCallback
         otaManager = new OtaUpdateManager(this);
         otaManager.cleanupOldApks();
 
+        weatherHelper = new WeatherHelper();
+
         buddyFaceView = new BuddyFaceView(this, soundEffects, ambientPlayer, voiceHelper, this);
-        buddyFaceView.applySavedState(savedTheme, savedAccessory, muted, keepAwake, nightDim, waterOn, xp,
-                otaManager.getCurrentVersionName());
+        buddyFaceView.applySavedState(savedTheme, savedAccessory, muted, keepAwake, nightDim, waterOn,
+                autoShowOn, xp, todayFocusMins, todayFocusSessions, otaManager.getCurrentVersionName());
 
         setContentView(buddyFaceView);
         applyKeepAwakeFlag(keepAwake);
         enterImmersiveMode();
 
-        // Silent background OTA check shortly after launch
+        // Silent background OTA & live weather checks shortly after launch
         mainHandler.postDelayed(new Runnable() {
             @Override
             public void run() {
                 checkForOtaUpdate(false);
+                refreshWeatherLoop();
             }
         }, 2200L);
     }
@@ -175,6 +202,9 @@ public class MainActivity extends Activity implements BuddyFaceView.HostCallback
         mainHandler.removeCallbacksAndMessages(null);
         if (otaManager != null) {
             otaManager.release();
+        }
+        if (weatherHelper != null) {
+            weatherHelper.release();
         }
         if (ambientPlayer != null) {
             ambientPlayer.stop();
@@ -248,6 +278,43 @@ public class MainActivity extends Activity implements BuddyFaceView.HostCallback
     @Override
     public void onWaterReminderToggled(boolean enabled) {
         prefs.edit().putBoolean(KEY_WATER, enabled).apply();
+    }
+
+    @Override
+    public void onAutoShowToggled(boolean enabled) {
+        prefs.edit().putBoolean(KEY_AUTO_SHOW, enabled).apply();
+    }
+
+    @Override
+    public void onFocusSessionCompleted(int minutes) {
+        String todayKey = new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date());
+        int prevMins = todayKey.equals(prefs.getString(KEY_FOCUS_DATE, "")) ? prefs.getInt(KEY_FOCUS_MINS, 0) : 0;
+        int prevSess = todayKey.equals(prefs.getString(KEY_FOCUS_DATE, "")) ? prefs.getInt(KEY_FOCUS_SESSIONS, 0) : 0;
+        prefs.edit()
+                .putString(KEY_FOCUS_DATE, todayKey)
+                .putInt(KEY_FOCUS_MINS, prevMins + minutes)
+                .putInt(KEY_FOCUS_SESSIONS, prevSess + 1)
+                .apply();
+    }
+
+    private void refreshWeatherLoop() {
+        if (weatherHelper == null) {
+            return;
+        }
+        weatherHelper.fetchWeather(new WeatherHelper.Callback() {
+            @Override
+            public void onWeatherUpdated(String summaryText, boolean isRainy, boolean isCold) {
+                if (buddyFaceView != null) {
+                    buddyFaceView.setWeatherInfo(summaryText, isRainy, isCold);
+                }
+            }
+        });
+        mainHandler.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                refreshWeatherLoop();
+            }
+        }, 30 * 60_000L);
     }
 
     @Override
