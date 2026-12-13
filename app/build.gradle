@@ -16,8 +16,8 @@ android {
         applicationId "com.mycompany.myapp"
         minSdkVersion 23
         targetSdkVersion 33
-        versionCode 8
-        versionName "2.5"
+        versionCode 9
+        versionName "3.0"
     }
 
     buildTypes {
@@ -43,4 +43,5 @@ android {
 
 dependencies {
     implementation fileTree(dir: 'libs', include: ['*.jar'])
+    implementation 'com.airbnb.android:lottie:5.2.0'
 }

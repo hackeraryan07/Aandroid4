@@ -18,6 +18,7 @@ import android.view.ViewConfiguration;
 import com.mycompany.myapp.buddy.BuddyAccessory;
 import com.mycompany.myapp.buddy.BuddyMood;
 import com.mycompany.myapp.buddy.BuddyTheme;
+import com.mycompany.myapp.buddy.FacePack;
 import com.mycompany.myapp.buddy.QuoteRepository;
 import com.mycompany.myapp.hardware.AmbientSoundPlayer;
 import com.mycompany.myapp.hardware.SoundEffects;
@@ -41,6 +42,7 @@ public class BuddyFaceView extends View {
         void onToggleSound();
         void onToggleKeepAwake();
         void onThemeChanged(BuddyTheme theme);
+        void onFacePackChanged(FacePack facePack);
         void onAccessoryChanged(BuddyAccessory accessory);
         void onAmbientModeChanged(AmbientSoundPlayer.AmbientMode mode);
         void onVoiceToggled(boolean enabled);
@@ -85,6 +87,7 @@ public class BuddyFaceView extends View {
     private final SoundEffects soundEffects;
     private final AmbientSoundPlayer ambientPlayer;
     private final VoiceHelper voiceHelper;
+    private final WebFaceRenderer webFaceRenderer;
     private final HostCallbacks hostCallbacks;
     private final GestureDetector gestureDetector;
     private final float touchSlop;
@@ -127,9 +130,9 @@ public class BuddyFaceView extends View {
     private final RectF menuCloseRect = new RectF();
     private final RectF menuOtaRect = new RectF();
     private final RectF[] modeBtnRects = new RectF[DeskMode.values().length];
+    private final RectF facePackBtnRect = new RectF();
     private final RectF themeBtnRect = new RectF();
     private final RectF hatBtnRect = new RectF();
-    private final RectF coolBtnRect = new RectF();
     private final RectF sleepBtnRect = new RectF();
     private final RectF quoteBtnRect = new RectF();
     private final RectF soundBtnRect = new RectF();
@@ -223,9 +226,11 @@ public class BuddyFaceView extends View {
     private float elapsedSec = 0f;
 
     private DeskMode deskMode = DeskMode.BUDDY;
+    private FacePack facePack = FacePack.KAWAII_EMOJI;
     private BuddyTheme theme = BuddyTheme.SKY_CYAN;
     private BuddyAccessory accessory = BuddyAccessory.CAT_EARS;
     private BuddyMood currentMood = BuddyMood.NEUTRAL;
+    private long moodStartedMs = SystemClock.uptimeMillis();
     private long moodExpiresAtMs = 0L;
     private long lastInteractionMs = SystemClock.uptimeMillis();
     private long lastPetSoundMs = 0L;
@@ -322,6 +327,7 @@ public class BuddyFaceView extends View {
         this.soundEffects = soundEffects;
         this.ambientPlayer = ambientPlayer;
         this.voiceHelper = voiceHelper;
+        this.webFaceRenderer = new WebFaceRenderer(context);
         this.hostCallbacks = hostCallbacks;
         this.touchSlop = ViewConfiguration.get(context).getScaledTouchSlop();
 
@@ -444,10 +450,11 @@ public class BuddyFaceView extends View {
         confettiUntilMs = SystemClock.uptimeMillis() + 3600L;
     }
 
-    public void applySavedState(BuddyTheme theme, BuddyAccessory accessory, boolean muted,
+    public void applySavedState(FacePack facePack, BuddyTheme theme, BuddyAccessory accessory, boolean muted,
                                 boolean keepAwake, boolean nightDim, boolean waterOn,
                                 boolean autoShowOn, int xp, int todayFocusMinutes,
                                 int todayFocusSessions, String appVersionName) {
+        this.facePack = facePack;
         this.theme = theme;
         this.accessory = accessory;
         this.muted = muted;
@@ -598,10 +605,10 @@ public class BuddyFaceView extends View {
         menuStyleLabelY = y + labelH * 0.75f;
         y += labelH;
         float styleW = (innerW - mGap * 4f) / 5f;
-        themeBtnRect.set(innerLeft, y, innerLeft + styleW, y + rowH);
+        facePackBtnRect.set(innerLeft, y, innerLeft + styleW, y + rowH);
+        themeBtnRect.set(facePackBtnRect.right + mGap, y, facePackBtnRect.right + mGap + styleW, y + rowH);
         hatBtnRect.set(themeBtnRect.right + mGap, y, themeBtnRect.right + mGap + styleW, y + rowH);
-        coolBtnRect.set(hatBtnRect.right + mGap, y, hatBtnRect.right + mGap + styleW, y + rowH);
-        sleepBtnRect.set(coolBtnRect.right + mGap, y, coolBtnRect.right + mGap + styleW, y + rowH);
+        sleepBtnRect.set(hatBtnRect.right + mGap, y, hatBtnRect.right + mGap + styleW, y + rowH);
         quoteBtnRect.set(sleepBtnRect.right + mGap, y, sleepBtnRect.right + mGap + styleW, y + rowH);
         y += rowH + mGap * 1.2f;
 
@@ -1126,6 +1133,28 @@ public class BuddyFaceView extends View {
 
         canvas.save();
         canvas.rotate(curHeadTiltDeg, centerX, eyeCenterY);
+
+        if (facePack != FacePack.VECTOR_BOT) {
+            float webSize = base * (facePack == FacePack.OTTO_BOT ? 0.90f : 0.80f);
+            long animTimeMs = Math.max(0L, SystemClock.uptimeMillis() - moodStartedMs);
+            boolean drewWebFace = webFaceRenderer.drawFacePack(
+                    canvas,
+                    facePack,
+                    currentMood,
+                    centerX + gazeShiftX * 0.30f,
+                    eyeCenterY + breathY + gazeShiftY * 0.25f,
+                    webSize,
+                    getMoodAccentColor(),
+                    animTimeMs
+            );
+            if (drewWebFace) {
+                if (currentMood == BuddyMood.LOVE && fullAccessories) {
+                    drawFloatingHearts(canvas, centerX, eyesY - eyeH * 0.45f, base, dp);
+                }
+                canvas.restore();
+                return;
+            }
+        }
 
         if (fullAccessories) {
             drawAccessory(canvas, centerX + gazeShiftX * 0.25f, eyesY, eyeSpacing, eyeW, eyeH, base, dp);
@@ -1919,9 +1948,9 @@ public class BuddyFaceView extends View {
         }
 
         // Style & Fun row (5 pills)
+        drawPill(canvas, facePackBtnRect, facePack.label, facePack != FacePack.VECTOR_BOT);
         drawPill(canvas, themeBtnRect, theme.label, false);
         drawPill(canvas, hatBtnRect, accessory.label, accessory != BuddyAccessory.NONE);
-        drawPill(canvas, coolBtnRect, "Cool", currentMood == BuddyMood.COOL);
         drawPill(canvas, sleepBtnRect, "Sleep", currentMood == BuddyMood.SLEEPY);
         drawPill(canvas, quoteBtnRect, "Quote ✨", false);
 
@@ -2191,6 +2220,14 @@ public class BuddyFaceView extends View {
         }
 
         // Style & Fun
+        if (facePackBtnRect.contains(x, y)) {
+            facePack = facePack.next();
+            if (hostCallbacks != null) hostCallbacks.onFacePackChanged(facePack);
+            soundEffects.playThemeSwitch();
+            showStatus("Switched to " + facePack.label, 2200L);
+            invalidate();
+            return true;
+        }
         if (themeBtnRect.contains(x, y)) {
             theme = theme.next();
             rebuildBgGlow(getWidth(), getHeight());
@@ -2204,12 +2241,8 @@ public class BuddyFaceView extends View {
             accessory = accessory.next();
             if (hostCallbacks != null) hostCallbacks.onAccessoryChanged(accessory);
             soundEffects.playCuriousBoop();
-            showStatus("Accessory: " + accessory.label, 2000L);
+            showStatus("Hat (Vector face): " + accessory.label, 2000L);
             invalidate();
-            return true;
-        }
-        if (coolBtnRect.contains(x, y)) {
-            toggleCoolMode();
             return true;
         }
         if (sleepBtnRect.contains(x, y)) {
@@ -2665,9 +2698,17 @@ public class BuddyFaceView extends View {
     }
 
     private void setMoodTemporary(BuddyMood mood, long durationMs) {
+        if (this.currentMood != mood) {
+            this.moodStartedMs = SystemClock.uptimeMillis();
+        }
         this.currentMood = mood;
         this.moodExpiresAtMs = SystemClock.uptimeMillis() + durationMs;
         invalidate();
+    }
+
+    public void release() {
+        stopAnimation();
+        webFaceRenderer.release();
     }
 
     private void showStatus(String text, long durationMs) {

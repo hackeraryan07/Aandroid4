@@ -15,6 +15,7 @@ import android.view.WindowManager;
 
 import com.mycompany.myapp.buddy.BuddyAccessory;
 import com.mycompany.myapp.buddy.BuddyTheme;
+import com.mycompany.myapp.buddy.FacePack;
 import com.mycompany.myapp.hardware.AmbientSoundPlayer;
 import com.mycompany.myapp.hardware.SoundEffects;
 import com.mycompany.myapp.hardware.VoiceHelper;
@@ -38,6 +39,7 @@ public class MainActivity extends Activity implements BuddyFaceView.HostCallback
     private static final String KEY_MUTED = "muted";
     private static final String KEY_KEEP_AWAKE = "keep_awake";
     private static final String KEY_THEME = "theme";
+    private static final String KEY_FACE_PACK = "face_pack";
     private static final String KEY_ACCESSORY = "accessory";
     private static final String KEY_AMBIENT = "ambient";
     private static final String KEY_VOICE = "voice";
@@ -115,6 +117,7 @@ public class MainActivity extends Activity implements BuddyFaceView.HostCallback
                     .apply();
         }
 
+        FacePack savedFacePack = readEnum(FacePack.class, prefs.getString(KEY_FACE_PACK, null), FacePack.KAWAII_EMOJI);
         BuddyTheme savedTheme = readEnum(BuddyTheme.class, prefs.getString(KEY_THEME, null), BuddyTheme.SKY_CYAN);
         BuddyAccessory savedAccessory = readEnum(BuddyAccessory.class, prefs.getString(KEY_ACCESSORY, null), BuddyAccessory.CAT_EARS);
         AmbientSoundPlayer.AmbientMode savedAmbient = readEnum(
@@ -140,7 +143,7 @@ public class MainActivity extends Activity implements BuddyFaceView.HostCallback
         weatherHelper = new WeatherHelper();
 
         buddyFaceView = new BuddyFaceView(this, soundEffects, ambientPlayer, voiceHelper, this);
-        buddyFaceView.applySavedState(savedTheme, savedAccessory, muted, keepAwake, nightDim, waterOn,
+        buddyFaceView.applySavedState(savedFacePack, savedTheme, savedAccessory, muted, keepAwake, nightDim, waterOn,
                 autoShowOn, xp, todayFocusMins, todayFocusSessions, otaManager.getCurrentVersionName());
 
         setContentView(buddyFaceView);
@@ -215,6 +218,9 @@ public class MainActivity extends Activity implements BuddyFaceView.HostCallback
         if (soundEffects != null) {
             soundEffects.release();
         }
+        if (buddyFaceView != null) {
+            buddyFaceView.release();
+        }
     }
 
     @Override
@@ -253,6 +259,11 @@ public class MainActivity extends Activity implements BuddyFaceView.HostCallback
     @Override
     public void onThemeChanged(BuddyTheme theme) {
         prefs.edit().putString(KEY_THEME, theme.name()).apply();
+    }
+
+    @Override
+    public void onFacePackChanged(FacePack facePack) {
+        prefs.edit().putString(KEY_FACE_PACK, facePack.name()).apply();
     }
 
     @Override
