@@ -5,6 +5,7 @@ package com.mycompany.myapp.buddy;
  */
 public enum FacePack {
     STAR_SPIRIT("Mochi Boo"),
+    FLUFFY_PUPPY("Fluffy Pup"),
     VECTOR_BOT("Vector"),
     KAWAII_EMOJI("Kawaii"),
     CUTE_CAT("Cat"),

@@ -90,6 +90,7 @@ public class BuddyFaceView extends View {
     private final WebFaceRenderer webFaceRenderer;
     private final CuteBuddyRenderer cuteBuddyRenderer = new CuteBuddyRenderer();
     private final StarSpiritRenderer starSpiritRenderer = new StarSpiritRenderer();
+    private final FluffyPuppyRenderer fluffyPuppyRenderer = new FluffyPuppyRenderer();
     private final HostCallbacks hostCallbacks;
     private final GestureDetector gestureDetector;
     private final float touchSlop;
@@ -693,6 +694,7 @@ public class BuddyFaceView extends View {
         elapsedSec += dt;
         cuteBuddyRenderer.stepSpring(dt);
         starSpiritRenderer.stepSpring(dt);
+        fluffyPuppyRenderer.stepSpring(dt);
 
         if (moodExpiresAtMs > 0L && now >= moodExpiresAtMs) {
             moodExpiresAtMs = 0L;
@@ -1029,14 +1031,19 @@ public class BuddyFaceView extends View {
             return;
         }
 
-        if (facePack == FacePack.STAR_SPIRIT) {
+        boolean puppySkyActive = (facePack == FacePack.FLUFFY_PUPPY
+                && deskMode == DeskMode.BUDDY && !autoClockPreviewActive);
+        if (puppySkyActive) {
+            fluffyPuppyRenderer.drawSkyBackdrop(canvas, w, h, elapsedSec, dp);
+        } else if (facePack == FacePack.STAR_SPIRIT) {
             starSpiritRenderer.drawNightBackdrop(canvas, w, h, elapsedSec, dp);
+            drawParticles(canvas, w, h, dp);
         } else {
             canvas.drawColor(theme.bgColor);
             canvas.drawRect(0, 0, w, h, bgGlowPaint);
             drawVisorFrame(canvas, w, h, dp);
+            drawParticles(canvas, w, h, dp);
         }
-        drawParticles(canvas, w, h, dp);
 
         // Burn-in safe pixel shift
         float driftX = (float) Math.sin(elapsedSec * 0.08f) * 2.5f * dp;
@@ -1147,6 +1154,24 @@ public class BuddyFaceView extends View {
 
         canvas.save();
         canvas.rotate(curHeadTiltDeg, centerX, eyeCenterY);
+
+        if (facePack == FacePack.FLUFFY_PUPPY) {
+            canvas.restore();
+            boolean musicPlaying = ambientPlayer.getMode() != AmbientSoundPlayer.AmbientMode.OFF;
+            fluffyPuppyRenderer.draw(
+                    canvas, currentMood, theme,
+                    centerX, eyeCenterY, base,
+                    lookX, lookY, blinking, blinkProgress,
+                    elapsedSec, musicPlaying, dp
+            );
+            if (currentMood == BuddyMood.LOVE && fullAccessories) {
+                drawFloatingHearts(canvas, centerX, eyeCenterY - base * 0.16f, base, dp);
+            }
+            if (currentMood == BuddyMood.SLEEPY) {
+                drawFloatingZzz(canvas, centerX + base * 0.30f, eyeCenterY - base * 0.16f, base, dp);
+            }
+            return;
+        }
 
         if (facePack == FacePack.STAR_SPIRIT) {
             canvas.restore();
@@ -1677,7 +1702,7 @@ public class BuddyFaceView extends View {
     }
 
     private void drawFloatingZzz(Canvas canvas, float startX, float startY, float base, float dp) {
-        sleepZPaint.setColor(theme.brightColor);
+        sleepZPaint.setColor(facePack == FacePack.FLUFFY_PUPPY ? Color.rgb(92, 68, 120) : theme.brightColor);
         for (int i = 0; i < 3; i++) {
             float cycle = (elapsedSec * 0.45f + i * 0.33f) % 1.0f;
             float zx = startX + cycle * 24f * dp + (float) Math.sin(cycle * 6f) * 5f * dp;
@@ -1945,8 +1970,10 @@ public class BuddyFaceView extends View {
         // Top-left minimal clock, date & weather (hidden in big Clock mode to avoid duplicate)
         boolean showingBigClock = (deskMode == DeskMode.CLOCK) || (deskMode == DeskMode.BUDDY && autoClockPreviewActive);
         if (!showingBigClock) {
-            clockPaint.setColor(deskMode == DeskMode.LAMP ? Color.rgb(24, 24, 28) : TEXT_PRIMARY);
-            datePaint.setColor(deskMode == DeskMode.LAMP ? Color.rgb(55, 55, 62) : TEXT_MUTED);
+            boolean lightBackdrop = (deskMode == DeskMode.LAMP)
+                    || (deskMode == DeskMode.BUDDY && !autoClockPreviewActive && facePack == FacePack.FLUFFY_PUPPY);
+            clockPaint.setColor(lightBackdrop ? Color.rgb(42, 30, 26) : TEXT_PRIMARY);
+            datePaint.setColor(lightBackdrop ? Color.rgb(86, 66, 58) : TEXT_MUTED);
             clockPaint.setTextSize(20f * dp);
             datePaint.setTextSize(11.5f * dp);
             canvas.drawText(cachedTimeStr, pad, pad + 19f * dp, clockPaint);
@@ -2768,6 +2795,7 @@ public class BuddyFaceView extends View {
             this.moodStartedMs = SystemClock.uptimeMillis();
             cuteBuddyRenderer.triggerBounce(2.2f);
             starSpiritRenderer.triggerBounce(2.4f);
+            fluffyPuppyRenderer.triggerBounce(2.3f);
         }
         this.currentMood = mood;
         this.moodExpiresAtMs = SystemClock.uptimeMillis() + durationMs;
