@@ -1084,24 +1084,6 @@ public class BuddyFaceView extends View {
     }
 
     private void drawVisorFrame(Canvas canvas, int w, int h, float dp) {
-        if (facePack == FacePack.STAR_SPIRIT) {
-            canvas.restore();
-            boolean musicPlaying = ambientPlayer.getMode() != AmbientSoundPlayer.AmbientMode.OFF;
-            starSpiritRenderer.draw(
-                    canvas, currentMood, theme,
-                    centerX, eyeCenterY, base,
-                    lookX, lookY, blinking, blinkProgress,
-                    elapsedSec, musicPlaying, dp
-            );
-            if (currentMood == BuddyMood.LOVE && fullAccessories) {
-                drawFloatingHearts(canvas, centerX, eyeCenterY - base * 0.16f, base, dp);
-            }
-            if (currentMood == BuddyMood.SLEEPY) {
-                drawFloatingZzz(canvas, centerX + base * 0.30f, eyeCenterY - base * 0.16f, base, dp);
-            }
-            return;
-        }
-
         if (facePack == FacePack.NEKO_BOT) {
             cuteBuddyRenderer.drawCatVisorFrame(canvas, w, h, theme, currentMood, elapsedSec, dp);
             return;
