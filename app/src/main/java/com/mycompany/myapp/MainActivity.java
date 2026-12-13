@@ -140,7 +140,7 @@ public class MainActivity extends Activity implements BuddyFaceView.HostCallback
         otaManager = new OtaUpdateManager(this);
         otaManager.cleanupOldApks();
 
-        weatherHelper = new WeatherHelper();
+        weatherHelper = new WeatherHelper(this);
 
         buddyFaceView = new BuddyFaceView(this, soundEffects, ambientPlayer, voiceHelper, this);
         buddyFaceView.applySavedState(savedFacePack, savedTheme, savedAccessory, muted, keepAwake, nightDim, waterOn,

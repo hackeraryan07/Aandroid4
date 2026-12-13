@@ -10,6 +10,8 @@ import android.os.Handler;
 import android.os.Looper;
 import android.provider.Settings;
 
+import com.mycompany.myapp.hardware.TlsHelper;
+
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -77,11 +79,12 @@ public class OtaUpdateManager {
 
     public static File getUpdateApkFile(Context context) {
         File baseDir = context.getExternalFilesDir("updates");
-        if (baseDir == null) {
+        if (baseDir == null || (!baseDir.exists() && !baseDir.mkdirs()) || !baseDir.canWrite()) {
             baseDir = new File(context.getFilesDir(), "updates");
-        }
-        if (!baseDir.exists()) {
-            baseDir.mkdirs();
+            if (!baseDir.exists()) {
+                //noinspection ResultOfMethodCallIgnored
+                baseDir.mkdirs();
+            }
         }
         return new File(baseDir, ApkFileProvider.APK_PATH_SEGMENT);
     }
@@ -134,6 +137,7 @@ public class OtaUpdateManager {
                 try {
                     URL url = new URL(LATEST_RELEASE_API);
                     conn = (HttpURLConnection) url.openConnection();
+                    TlsHelper.configureConnection(appContext, conn);
                     conn.setConnectTimeout(10_000);
                     conn.setReadTimeout(12_000);
                     conn.setRequestProperty("Accept", "application/vnd.github+json");
@@ -230,10 +234,12 @@ public class OtaUpdateManager {
                     for (int hop = 0; hop < 6; hop++) {
                         URL url = new URL(targetUrl);
                         conn = (HttpURLConnection) url.openConnection();
+                        TlsHelper.configureConnection(appContext, conn);
                         conn.setInstanceFollowRedirects(false);
-                        conn.setConnectTimeout(12_000);
-                        conn.setReadTimeout(20_000);
+                        conn.setConnectTimeout(15_000);
+                        conn.setReadTimeout(30_000);
                         conn.setRequestProperty("User-Agent", "DeskBuddy-Android-OTA");
+                        conn.setRequestProperty("Accept-Encoding", "identity");
 
                         int status = conn.getResponseCode();
                         if (status == HttpURLConnection.HTTP_MOVED_TEMP
@@ -325,7 +331,14 @@ public class OtaUpdateManager {
                     });
                 } catch (Throwable t) {
                     if (!downloadCancelled) {
-                        postDownloadError(callback, "Download interrupted. Check Wi-Fi and retry.");
+                        String detail = t.getClass().getSimpleName();
+                        if (t.getMessage() != null && !t.getMessage().isEmpty()) {
+                            detail += ": " + t.getMessage();
+                        }
+                        if (detail.length() > 70) {
+                            detail = detail.substring(0, 70);
+                        }
+                        postDownloadError(callback, "Download error (" + detail + ")");
                     }
                 } finally {
                     if (conn != null) {

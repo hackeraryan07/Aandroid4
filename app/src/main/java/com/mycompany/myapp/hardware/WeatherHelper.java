@@ -1,5 +1,6 @@
 package com.mycompany.myapp.hardware;
 
+import android.content.Context;
 import android.os.Handler;
 import android.os.Looper;
 
@@ -22,8 +23,13 @@ public class WeatherHelper {
         void onWeatherUpdated(String summaryText, boolean isRainy, boolean isCold);
     }
 
+    private final Context appContext;
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
+
+    public WeatherHelper(Context context) {
+        this.appContext = context.getApplicationContext();
+    }
 
     public void fetchWeather(final Callback callback) {
         executor.execute(new Runnable() {
@@ -55,6 +61,7 @@ public class WeatherHelper {
         try {
             URL url = new URL("https://wttr.in/?format=%t|%C");
             conn = (HttpURLConnection) url.openConnection();
+            TlsHelper.configureConnection(appContext, conn);
             conn.setConnectTimeout(6000);
             conn.setReadTimeout(6000);
             conn.setRequestProperty("User-Agent", "curl/8.0");
@@ -108,6 +115,7 @@ public class WeatherHelper {
         HttpURLConnection conn = null;
         try {
             conn = (HttpURLConnection) new URL(endpoint).openConnection();
+            TlsHelper.configureConnection(appContext, conn);
             conn.setConnectTimeout(6000);
             conn.setReadTimeout(6000);
             conn.setRequestProperty("User-Agent", "DeskBuddy-Android");
