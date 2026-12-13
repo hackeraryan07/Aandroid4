@@ -114,7 +114,8 @@ public class MainActivity extends Activity implements BuddyFaceView.HostCallback
         otaManager.cleanupOldApks();
 
         buddyFaceView = new BuddyFaceView(this, soundEffects, ambientPlayer, voiceHelper, this);
-        buddyFaceView.applySavedState(savedTheme, savedAccessory, muted, keepAwake, nightDim, waterOn, xp);
+        buddyFaceView.applySavedState(savedTheme, savedAccessory, muted, keepAwake, nightDim, waterOn, xp,
+                otaManager.getCurrentVersionName());
 
         setContentView(buddyFaceView);
         applyKeepAwakeFlag(keepAwake);

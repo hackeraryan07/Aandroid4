@@ -410,7 +410,8 @@ public class BuddyFaceView extends View {
     }
 
     public void applySavedState(BuddyTheme theme, BuddyAccessory accessory, boolean muted,
-                                boolean keepAwake, boolean nightDim, boolean waterOn, int xp) {
+                                boolean keepAwake, boolean nightDim, boolean waterOn, int xp,
+                                String appVersionName) {
         this.theme = theme;
         this.accessory = accessory;
         this.muted = muted;
@@ -418,6 +419,9 @@ public class BuddyFaceView extends View {
         this.nightDim = nightDim;
         this.waterReminderOn = waterOn;
         this.xp = xp;
+        if (appVersionName != null) {
+            this.otaCurrentVersion = appVersionName;
+        }
         rebuildBgGlow(getWidth(), getHeight());
         invalidate();
     }
@@ -1468,11 +1472,12 @@ public class BuddyFaceView extends View {
         float mPad = 14f * dp * menuScale;
         float textLeft = menuCardRect.left + mPad;
 
-        // Menu Header + Level/XP
+        // Menu Header + Version + Level/XP
         int level = (xp / 100) + 1;
+        String verTag = otaCurrentVersion.isEmpty() ? "" : ("v" + otaCurrentVersion + "  •  ");
         menuLabelPaint.setColor(TEXT_PRIMARY);
-        menuLabelPaint.setTextSize(14f * dp * menuScale);
-        canvas.drawText("Menu  •  Lv." + level + " (" + xp + " XP)", textLeft, menuHeaderY, menuLabelPaint);
+        menuLabelPaint.setTextSize(13.5f * dp * menuScale);
+        canvas.drawText("Menu  •  " + verTag + "Lv." + level + " (" + xp + " XP)", textLeft, menuHeaderY, menuLabelPaint);
 
         hudTextPaint.setTextSize(12f * dp * menuScale);
         boolean otaHighlight = (otaUiState == OtaUiState.AVAILABLE || otaUiState == OtaUiState.READY_TO_INSTALL);
