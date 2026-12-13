@@ -222,10 +222,10 @@ public class FluffyPuppyRenderer {
                      float lookX, float lookY, boolean blinking, float blinkProgress,
                      float elapsedSec, boolean musicPlaying, float dp) {
 
-        float headR = base * 0.335f;
+        float headR = base * 0.365f;
         // Position puppy generously in the lower-center like the reference portrait
         float anchorX = cx;
-        float anchorY = cy + base * 0.06f;
+        float anchorY = cy + base * 0.08f;
 
         float scaleX = 1f - springSquash * 0.10f;
         float scaleY = 1f + springSquash * 0.10f;
@@ -285,9 +285,9 @@ public class FluffyPuppyRenderer {
         canvas.rotate(swayDeg);
         canvas.scale(scaleX, scaleY);
 
-        // 1. Floppy shaggy ears attached at temple height
-        drawFloppyEar(canvas, -headR * 0.92f, -headR * 0.26f, headR, true, earWiggleDeg - springSquash * 10f, dp);
-        drawFloppyEar(canvas, headR * 0.92f, -headR * 0.26f, headR, false, -earWiggleDeg + springSquash * 10f, dp);
+        // 1. Floppy shaggy puppy ears drooping gracefully from the upper sides
+        drawFloppyEar(canvas, -headR * 0.84f, -headR * 0.44f, headR, true, earWiggleDeg - springSquash * 10f, dp);
+        drawFloppyEar(canvas, headR * 0.84f, -headR * 0.44f, headR, false, -earWiggleDeg + springSquash * 10f, dp);
 
         // 2. Fluffy tufted head base
         drawFluffyHead(canvas, headR, dp);
@@ -318,30 +318,42 @@ public class FluffyPuppyRenderer {
 
     private void drawChestShoulders(Canvas canvas, float r, float dp) {
         chestPath.reset();
-        float neckY = r * 0.72f;
-        float shoulderW = r * 0.78f;
-        float bottomY = r * 1.72f;
+        float neckY = r * 0.68f;
+        float bottomY = r * 1.65f;
 
-        chestPath.moveTo(-r * 0.48f, neckY);
-        chestPath.quadTo(-r * 0.66f, neckY + r * 0.24f, -shoulderW * 0.86f, neckY + r * 0.30f);
-        chestPath.quadTo(-r * 0.62f, neckY + r * 0.44f, -shoulderW, neckY + r * 0.62f);
-        chestPath.quadTo(-r * 0.68f, neckY + r * 0.72f, -shoulderW * 0.92f, bottomY);
-        chestPath.lineTo(shoulderW * 0.92f, bottomY);
-        chestPath.quadTo(r * 0.68f, neckY + r * 0.72f, shoulderW, neckY + r * 0.62f);
-        chestPath.quadTo(r * 0.62f, neckY + r * 0.44f, shoulderW * 0.86f, neckY + r * 0.30f);
-        chestPath.quadTo(r * 0.66f, neckY + r * 0.24f, r * 0.48f, neckY);
+        // Clean, smooth, cuddly puppy chest & gentle outward shoulders (no pinched segments)
+        chestPath.moveTo(-r * 0.43f, neckY);
+        chestPath.quadTo(-r * 0.46f, neckY + r * 0.16f, -r * 0.56f, neckY + r * 0.28f);
+        // One subtle soft shoulder fur tuft flare
+        chestPath.quadTo(-r * 0.62f, neckY + r * 0.33f, -r * 0.58f, neckY + r * 0.38f);
+        chestPath.cubicTo(-r * 0.66f, neckY + r * 0.54f, -r * 0.68f, neckY + r * 0.78f, -r * 0.70f, bottomY);
+        chestPath.lineTo(r * 0.70f, bottomY);
+        chestPath.cubicTo(r * 0.68f, neckY + r * 0.78f, r * 0.66f, neckY + r * 0.54f, r * 0.58f, neckY + r * 0.38f);
+        chestPath.quadTo(r * 0.62f, neckY + r * 0.33f, r * 0.56f, neckY + r * 0.28f);
+        chestPath.quadTo(r * 0.46f, neckY + r * 0.16f, r * 0.43f, neckY);
         chestPath.close();
 
         canvas.drawPath(chestPath, furShadePaint);
-        furOutlinePaint.setStrokeWidth(Math.max(1.8f * dp, r * 0.022f));
+        furOutlinePaint.setStrokeWidth(Math.max(1.8f * dp, r * 0.021f));
         canvas.drawPath(chestPath, furOutlinePaint);
 
+        // Soft warm neck shadow right under the puppy's chin for plush depth
+        blushGlowPaint.setShader(new RadialGradient(
+                0f, neckY + r * 0.06f, r * 0.48f,
+                Color.argb(65, 165, 132, 114),
+                Color.argb(0, 165, 132, 114),
+                Shader.TileMode.CLAMP
+        ));
+        tempRect.set(-r * 0.48f, neckY - r * 0.10f, r * 0.48f, neckY + r * 0.34f);
+        canvas.drawOval(tempRect, blushGlowPaint);
+        blushGlowPaint.setShader(null);
+
         // Delicate chest fur wisps
-        furWispPaint.setStrokeWidth(Math.max(1.2f * dp, r * 0.015f));
-        tempRect.set(-r * 0.28f, neckY + r * 0.20f, -r * 0.04f, neckY + r * 0.56f);
-        canvas.drawArc(tempRect, 20f, 110f, false, furWispPaint);
-        tempRect.set(r * 0.04f, neckY + r * 0.20f, r * 0.28f, neckY + r * 0.56f);
-        canvas.drawArc(tempRect, 50f, 110f, false, furWispPaint);
+        furWispPaint.setStrokeWidth(Math.max(1.2f * dp, r * 0.014f));
+        tempRect.set(-r * 0.24f, neckY + r * 0.18f, -r * 0.02f, neckY + r * 0.48f);
+        canvas.drawArc(tempRect, 25f, 95f, false, furWispPaint);
+        tempRect.set(r * 0.02f, neckY + r * 0.18f, r * 0.24f, neckY + r * 0.48f);
+        canvas.drawArc(tempRect, 60f, 95f, false, furWispPaint);
     }
 
     private void drawFloppyEar(Canvas canvas, float pivotX, float pivotY, float r, boolean isLeft, float wiggleDeg, float dp) {
@@ -352,90 +364,72 @@ public class FluffyPuppyRenderer {
 
         Path p = isLeft ? leftEarPath : rightEarPath;
         p.reset();
-        // Start near temple, flare outward with fluffy tufts down to plush round tip, tuck back to cheek
-        p.moveTo(0f, -r * 0.26f);
-        p.quadTo(dir * r * 0.34f, -r * 0.34f, dir * r * 0.58f, -r * 0.05f);
-        // Outer shaggy tufts
-        p.quadTo(dir * r * 0.74f, r * 0.14f, dir * r * 0.64f, r * 0.20f);
-        p.quadTo(dir * r * 0.80f, r * 0.34f, dir * r * 0.66f, r * 0.42f);
-        p.quadTo(dir * r * 0.76f, r * 0.58f, dir * r * 0.56f, r * 0.66f);
-        p.quadTo(dir * r * 0.60f, r * 0.80f, dir * r * 0.40f, r * 0.78f);
-        // Bottom fluffy tip & inner tuck back into cheek
-        p.quadTo(dir * r * 0.28f, r * 0.88f, dir * r * 0.14f, r * 0.72f);
-        p.quadTo(dir * r * 0.02f, r * 0.46f, -dir * r * 0.04f, r * 0.12f);
+        // Smooth teardrop puppy ear drooping gracefully down past the cheeks with soft wispy tip curls
+        p.moveTo(0f, -r * 0.16f);
+        p.cubicTo(dir * r * 0.34f, -r * 0.24f, dir * r * 0.60f, r * 0.02f, dir * r * 0.69f, r * 0.36f);
+        p.quadTo(dir * r * 0.75f, r * 0.50f, dir * r * 0.64f, r * 0.56f);
+        p.quadTo(dir * r * 0.68f, r * 0.71f, dir * r * 0.51f, r * 0.72f);
+        p.quadTo(dir * r * 0.42f, r * 0.84f, dir * r * 0.26f, r * 0.72f);
+        p.quadTo(dir * r * 0.10f, r * 0.56f, -dir * r * 0.02f, r * 0.18f);
         p.close();
 
         canvas.drawPath(p, furShadePaint);
-        furOutlinePaint.setStrokeWidth(Math.max(1.8f * dp, r * 0.022f));
+        furOutlinePaint.setStrokeWidth(Math.max(1.8f * dp, r * 0.021f));
         canvas.drawPath(p, furOutlinePaint);
 
         // Soft internal hair strands inside floppy ear
-        furWispPaint.setStrokeWidth(Math.max(1.2f * dp, r * 0.015f));
-        canvas.drawLine(dir * r * 0.26f, -r * 0.04f, dir * r * 0.46f, r * 0.38f, furWispPaint);
-        canvas.drawLine(dir * r * 0.18f, r * 0.16f, dir * r * 0.34f, r * 0.58f, furWispPaint);
+        furWispPaint.setStrokeWidth(Math.max(1.2f * dp, r * 0.014f));
+        canvas.drawLine(dir * r * 0.24f, r * 0.02f, dir * r * 0.44f, r * 0.44f, furWispPaint);
+        canvas.drawLine(dir * r * 0.18f, r * 0.24f, dir * r * 0.34f, r * 0.60f, furWispPaint);
 
         canvas.restore();
     }
 
     private void drawFluffyHead(Canvas canvas, float r, float dp) {
         headPath.reset();
+        float rx = r * 1.07f;
+        float ry = r * 0.90f;
 
-        // Build radial fluffy contour around an oval head with organic fur spikes at crown & cheeks
-        int segments = 32;
-        float rx = r * 1.15f;
-        float ry = r * 0.94f;
-
-        for (int i = 0; i < segments; i++) {
-            double a0 = (Math.PI * 2.0 * i) / segments;
-            double aMid = (Math.PI * 2.0 * (i + 0.5)) / segments;
-            double a1 = (Math.PI * 2.0 * (i + 1)) / segments;
-
-            float x0 = (float) Math.cos(a0) * rx;
-            float y0 = (float) Math.sin(a0) * ry;
-            float x1 = (float) Math.cos(a1) * rx;
-            float y1 = (float) Math.sin(a1) * ry;
-
-            // Extra spiky-fluffy crown tufts at top (-145deg..-35deg) and cheek tufts at lower sides
-            float spikeAmp = 0.065f;
-            float sinMid = (float) Math.sin(aMid);
-            if (sinMid < -0.55f) {
-                spikeAmp = 0.145f; // Top fluffy hair tufts!
-            } else if (sinMid > 0.10f && sinMid < 0.72f) {
-                spikeAmp = 0.105f; // Chubby fluffy cheek tufts!
-            } else if (sinMid >= 0.72f) {
-                spikeAmp = 0.055f; // Soft rounded chin!
-            }
-
-            // Alternate outward tuft length slightly for organic hand-drawn look
-            if (i % 2 == 1) {
-                spikeAmp *= 0.80f;
-            }
-
-            float ctrlX = (float) Math.cos(aMid) * rx * (1f + spikeAmp);
-            float ctrlY = (float) Math.sin(aMid) * ry * (1f + spikeAmp);
-
-            if (i == 0) {
-                headPath.moveTo(x0, y0);
-            }
-            headPath.quadTo(ctrlX, ctrlY, x1, y1);
-        }
+        // Smooth plump cheeks + gentle chin + natural pointed puppy crown tufts (no repetitive scallops!)
+        headPath.moveTo(-rx * 0.95f, -ry * 0.12f);
+        // Left crown hair tufts sweeping gently up-left
+        headPath.quadTo(-rx * 0.96f, -ry * 0.46f, -rx * 0.76f, -ry * 0.70f);
+        headPath.quadTo(-rx * 0.70f, -ry * 0.86f, -rx * 0.54f, -ry * 0.82f);
+        headPath.quadTo(-rx * 0.46f, -ry * 0.99f, -rx * 0.28f, -ry * 0.93f);
+        headPath.quadTo(-rx * 0.18f, -ry * 1.08f, -rx * 0.02f, -ry * 0.98f);
+        // Top-center crest & right crown hair tufts sweeping gently up-right
+        headPath.quadTo(rx * 0.14f, -ry * 1.09f, rx * 0.26f, -ry * 0.94f);
+        headPath.quadTo(rx * 0.44f, -ry * 1.00f, rx * 0.53f, -ry * 0.82f);
+        headPath.quadTo(rx * 0.70f, -ry * 0.86f, rx * 0.76f, -ry * 0.70f);
+        headPath.quadTo(rx * 0.96f, -ry * 0.46f, rx * 0.95f, -ry * 0.12f);
+        // Plump right cheek with two subtle fluffy whisker-fur flicks
+        headPath.quadTo(rx * 1.06f, ry * 0.12f, rx * 0.99f, ry * 0.28f);
+        headPath.quadTo(rx * 1.06f, ry * 0.40f, rx * 0.94f, ry * 0.48f);
+        headPath.quadTo(rx * 0.96f, ry * 0.62f, rx * 0.80f, ry * 0.72f);
+        // Soft round puppy chin
+        headPath.cubicTo(rx * 0.54f, ry * 0.98f, rx * 0.26f, ry * 1.02f, 0f, ry * 1.01f);
+        headPath.cubicTo(-rx * 0.26f, ry * 1.02f, -rx * 0.54f, ry * 0.98f, -rx * 0.80f, ry * 0.72f);
+        // Plump left cheek with matching subtle fur flicks
+        headPath.quadTo(-rx * 0.96f, ry * 0.62f, -rx * 0.94f, ry * 0.48f);
+        headPath.quadTo(-rx * 1.06f, ry * 0.40f, -rx * 0.99f, ry * 0.28f);
+        headPath.quadTo(-rx * 1.06f, ry * 0.12f, -rx * 0.95f, -ry * 0.12f);
         headPath.close();
 
         canvas.drawPath(headPath, furFillPaint);
-        furOutlinePaint.setStrokeWidth(Math.max(1.9f * dp, r * 0.023f));
+        furOutlinePaint.setStrokeWidth(Math.max(1.9f * dp, r * 0.022f));
         canvas.drawPath(headPath, furOutlinePaint);
 
         // Delicate wispy hair curves across forehead and cheek puffs
-        furWispPaint.setStrokeWidth(Math.max(1.2f * dp, r * 0.015f));
+        furWispPaint.setStrokeWidth(Math.max(1.2f * dp, r * 0.014f));
         // Forehead wisps
-        tempRect.set(-r * 0.22f, -r * 0.72f, r * 0.04f, -r * 0.42f);
+        tempRect.set(-r * 0.22f, -r * 0.70f, r * 0.04f, -r * 0.40f);
         canvas.drawArc(tempRect, 200f, 85f, false, furWispPaint);
-        tempRect.set(0f, -r * 0.70f, r * 0.24f, -r * 0.40f);
+        tempRect.set(0f, -r * 0.68f, r * 0.24f, -r * 0.38f);
         canvas.drawArc(tempRect, 250f, 85f, false, furWispPaint);
         // Side cheek fur wisps
-        tempRect.set(-r * 0.88f, r * 0.05f, -r * 0.56f, r * 0.42f);
+        tempRect.set(-r * 0.84f, r * 0.04f, -r * 0.54f, r * 0.40f);
         canvas.drawArc(tempRect, 125f, 90f, false, furWispPaint);
-        tempRect.set(r * 0.56f, r * 0.05f, r * 0.88f, r * 0.42f);
+        tempRect.set(r * 0.54f, r * 0.04f, r * 0.84f, r * 0.40f);
         canvas.drawArc(tempRect, -35f, 90f, false, furWispPaint);
     }
 
