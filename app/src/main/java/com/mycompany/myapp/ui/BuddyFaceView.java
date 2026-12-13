@@ -89,6 +89,7 @@ public class BuddyFaceView extends View {
     private final VoiceHelper voiceHelper;
     private final WebFaceRenderer webFaceRenderer;
     private final CuteBuddyRenderer cuteBuddyRenderer = new CuteBuddyRenderer();
+    private final StarSpiritRenderer starSpiritRenderer = new StarSpiritRenderer();
     private final HostCallbacks hostCallbacks;
     private final GestureDetector gestureDetector;
     private final float touchSlop;
@@ -228,7 +229,7 @@ public class BuddyFaceView extends View {
     private float lastDt = 0.016f;
 
     private DeskMode deskMode = DeskMode.BUDDY;
-    private FacePack facePack = FacePack.VECTOR_BOT;
+    private FacePack facePack = FacePack.STAR_SPIRIT;
     private BuddyTheme theme = BuddyTheme.SKY_CYAN;
     private BuddyAccessory accessory = BuddyAccessory.CAT_EARS;
     private BuddyMood currentMood = BuddyMood.NEUTRAL;
@@ -691,6 +692,7 @@ public class BuddyFaceView extends View {
         lastDt = dt;
         elapsedSec += dt;
         cuteBuddyRenderer.stepSpring(dt);
+        starSpiritRenderer.stepSpring(dt);
 
         if (moodExpiresAtMs > 0L && now >= moodExpiresAtMs) {
             moodExpiresAtMs = 0L;
@@ -1027,9 +1029,13 @@ public class BuddyFaceView extends View {
             return;
         }
 
-        canvas.drawColor(theme.bgColor);
-        canvas.drawRect(0, 0, w, h, bgGlowPaint);
-        drawVisorFrame(canvas, w, h, dp);
+        if (facePack == FacePack.STAR_SPIRIT) {
+            starSpiritRenderer.drawNightBackdrop(canvas, w, h, elapsedSec, dp);
+        } else {
+            canvas.drawColor(theme.bgColor);
+            canvas.drawRect(0, 0, w, h, bgGlowPaint);
+            drawVisorFrame(canvas, w, h, dp);
+        }
         drawParticles(canvas, w, h, dp);
 
         // Burn-in safe pixel shift
@@ -1078,6 +1084,24 @@ public class BuddyFaceView extends View {
     }
 
     private void drawVisorFrame(Canvas canvas, int w, int h, float dp) {
+        if (facePack == FacePack.STAR_SPIRIT) {
+            canvas.restore();
+            boolean musicPlaying = ambientPlayer.getMode() != AmbientSoundPlayer.AmbientMode.OFF;
+            starSpiritRenderer.draw(
+                    canvas, currentMood, theme,
+                    centerX, eyeCenterY, base,
+                    lookX, lookY, blinking, blinkProgress,
+                    elapsedSec, musicPlaying, dp
+            );
+            if (currentMood == BuddyMood.LOVE && fullAccessories) {
+                drawFloatingHearts(canvas, centerX, eyeCenterY - base * 0.16f, base, dp);
+            }
+            if (currentMood == BuddyMood.SLEEPY) {
+                drawFloatingZzz(canvas, centerX + base * 0.30f, eyeCenterY - base * 0.16f, base, dp);
+            }
+            return;
+        }
+
         if (facePack == FacePack.NEKO_BOT) {
             cuteBuddyRenderer.drawCatVisorFrame(canvas, w, h, theme, currentMood, elapsedSec, dp);
             return;
@@ -1141,6 +1165,24 @@ public class BuddyFaceView extends View {
 
         canvas.save();
         canvas.rotate(curHeadTiltDeg, centerX, eyeCenterY);
+
+        if (facePack == FacePack.STAR_SPIRIT) {
+            canvas.restore();
+            boolean musicPlaying = ambientPlayer.getMode() != AmbientSoundPlayer.AmbientMode.OFF;
+            starSpiritRenderer.draw(
+                    canvas, currentMood, theme,
+                    centerX, eyeCenterY, base,
+                    lookX, lookY, blinking, blinkProgress,
+                    elapsedSec, musicPlaying, dp
+            );
+            if (currentMood == BuddyMood.LOVE && fullAccessories) {
+                drawFloatingHearts(canvas, centerX, eyeCenterY - base * 0.16f, base, dp);
+            }
+            if (currentMood == BuddyMood.SLEEPY) {
+                drawFloatingZzz(canvas, centerX + base * 0.30f, eyeCenterY - base * 0.16f, base, dp);
+            }
+            return;
+        }
 
         if (facePack == FacePack.NEKO_BOT) {
             canvas.restore();
@@ -2743,6 +2785,7 @@ public class BuddyFaceView extends View {
         if (this.currentMood != mood) {
             this.moodStartedMs = SystemClock.uptimeMillis();
             cuteBuddyRenderer.triggerBounce(2.2f);
+            starSpiritRenderer.triggerBounce(2.4f);
         }
         this.currentMood = mood;
         this.moodExpiresAtMs = SystemClock.uptimeMillis() + durationMs;

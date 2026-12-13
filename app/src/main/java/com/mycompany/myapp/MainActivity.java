@@ -117,7 +117,7 @@ public class MainActivity extends Activity implements BuddyFaceView.HostCallback
                     .apply();
         }
 
-        FacePack savedFacePack = readEnum(FacePack.class, prefs.getString(KEY_FACE_PACK, null), FacePack.VECTOR_BOT);
+        FacePack savedFacePack = readEnum(FacePack.class, prefs.getString(KEY_FACE_PACK, null), FacePack.STAR_SPIRIT);
         BuddyTheme savedTheme = readEnum(BuddyTheme.class, prefs.getString(KEY_THEME, null), BuddyTheme.SKY_CYAN);
         BuddyAccessory savedAccessory = readEnum(BuddyAccessory.class, prefs.getString(KEY_ACCESSORY, null), BuddyAccessory.CAT_EARS);
         AmbientSoundPlayer.AmbientMode savedAmbient = readEnum(
