@@ -1,7 +1,7 @@
 package com.mycompany.myapp.buddy;
 
 /**
- * Represents the emotional states and visual expressions of Desk Buddy.
+ * Represents all emotional states and visual expressions of Desk Buddy.
  */
 public enum BuddyMood {
     NEUTRAL,
@@ -9,7 +9,10 @@ public enum BuddyMood {
     LOVE,
     ANNOYED,
     GIGGLE,
+    CURIOUS,
     SLEEPY,
     CHARGING,
-    COOL
+    COOL,
+    FOCUSED,
+    CELEBRATE
 }
