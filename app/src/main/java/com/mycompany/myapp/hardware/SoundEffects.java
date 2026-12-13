@@ -158,6 +158,36 @@ public class SoundEffects {
         });
     }
 
+    public void playHappyBark() {
+        playSequence(new ToneSegment[]{
+                new ToneSegment(440f, 760f, 55, 0.21f),
+                new ToneSegment(0f, 0f, 38, 0f),
+                new ToneSegment(490f, 860f, 65, 0.22f)
+        });
+    }
+
+    public void playShyChime() {
+        playSequence(new ToneSegment[]{
+                new ToneSegment(784f, 698f, 75, 0.17f),
+                new ToneSegment(698f, 880f, 95, 0.18f)
+        });
+    }
+
+    public void playDizzyWobble() {
+        playSequence(new ToneSegment[]{
+                new ToneSegment(680f, 520f, 65, 0.19f),
+                new ToneSegment(520f, 740f, 65, 0.19f),
+                new ToneSegment(740f, 460f, 80, 0.18f)
+        });
+    }
+
+    public void playStarSparkle() {
+        playSequence(new ToneSegment[]{
+                new ToneSegment(880f, 1174f, 55, 0.19f),
+                new ToneSegment(1174f, 1568f, 85, 0.20f)
+        });
+    }
+
     public void playTapClick() {
         playSequence(new ToneSegment[]{
                 new ToneSegment(760f, 580f, 32, 0.13f)

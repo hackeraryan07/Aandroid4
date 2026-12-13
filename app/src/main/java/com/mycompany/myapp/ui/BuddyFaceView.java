@@ -820,7 +820,30 @@ public class BuddyFaceView extends View {
 
         switch (currentMood) {
             case HAPPY:
+            case EXCITED:
                 targetHappyBottom = 0.52f;
+                break;
+            case SHY:
+            case COZY:
+                targetHappyBottom = 0.62f;
+                targetHeadTilt = (currentMood == BuddyMood.SHY ? -4.5f : 2.5f);
+                break;
+            case POUTY:
+                targetAngryTilt = 0.65f;
+                targetScaleLY *= 0.80f;
+                targetScaleRY *= 0.80f;
+                targetHeadTilt = -3.0f;
+                break;
+            case DIZZY:
+                targetScaleLX *= 1.10f;
+                targetScaleRY *= 0.85f;
+                targetHeadTilt = (float) Math.sin(elapsedSec * 7.5f) * 8.0f;
+                break;
+            case STARRY:
+                targetScaleLX = 1.20f;
+                targetScaleLY = 1.22f;
+                targetScaleRX = 1.20f;
+                targetScaleRY = 1.22f;
                 break;
             case CURIOUS:
                 targetScaleLX *= 1.12f;
@@ -1164,8 +1187,8 @@ public class BuddyFaceView extends View {
                     lookX, lookY, blinking, blinkProgress,
                     elapsedSec, musicPlaying, dp
             );
-            if (currentMood == BuddyMood.LOVE && fullAccessories) {
-                drawFloatingHearts(canvas, centerX, eyeCenterY - base * 0.16f, base, dp);
+            if ((currentMood == BuddyMood.LOVE || currentMood == BuddyMood.COZY) && fullAccessories) {
+                drawFloatingHearts(canvas, centerX, eyeCenterY - base * 0.22f, base, dp);
             }
             if (currentMood == BuddyMood.SLEEPY) {
                 drawFloatingZzz(canvas, centerX + base * 0.30f, eyeCenterY - base * 0.16f, base, dp);
@@ -1182,8 +1205,8 @@ public class BuddyFaceView extends View {
                     lookX, lookY, blinking, blinkProgress,
                     elapsedSec, musicPlaying, dp
             );
-            if (currentMood == BuddyMood.LOVE && fullAccessories) {
-                drawFloatingHearts(canvas, centerX, eyeCenterY - base * 0.16f, base, dp);
+            if ((currentMood == BuddyMood.LOVE || currentMood == BuddyMood.COZY) && fullAccessories) {
+                drawFloatingHearts(canvas, centerX, eyeCenterY - base * 0.22f, base, dp);
             }
             if (currentMood == BuddyMood.SLEEPY) {
                 drawFloatingZzz(canvas, centerX + base * 0.30f, eyeCenterY - base * 0.16f, base, dp);
@@ -1200,8 +1223,8 @@ public class BuddyFaceView extends View {
                     lookX, lookY, blinking, blinkProgress,
                     elapsedSec, musicPlaying, dp
             );
-            if (currentMood == BuddyMood.LOVE && fullAccessories) {
-                drawFloatingHearts(canvas, centerX, eyeCenterY - base * 0.16f, base, dp);
+            if ((currentMood == BuddyMood.LOVE || currentMood == BuddyMood.COZY) && fullAccessories) {
+                drawFloatingHearts(canvas, centerX, eyeCenterY - base * 0.22f, base, dp);
             }
             if (currentMood == BuddyMood.SLEEPY) {
                 drawFloatingZzz(canvas, centerX + base * 0.34f, eyeCenterY - base * 0.16f, base, dp);
@@ -1251,7 +1274,9 @@ public class BuddyFaceView extends View {
 
         if (currentMood == BuddyMood.LOVE || currentMood == BuddyMood.HAPPY
                 || currentMood == BuddyMood.GIGGLE || currentMood == BuddyMood.CELEBRATE
-                || currentMood == BuddyMood.WINK || currentMood == BuddyMood.SILLY) {
+                || currentMood == BuddyMood.WINK || currentMood == BuddyMood.SILLY
+                || currentMood == BuddyMood.SHY || currentMood == BuddyMood.EXCITED
+                || currentMood == BuddyMood.COZY || currentMood == BuddyMood.STARRY) {
             float blushY = eyesY + eyeH * 0.56f;
             float blushOffset = eyeSpacing + eyeW * 0.35f;
             blushPaint.setColor(theme.blushColor);
@@ -1278,8 +1303,30 @@ public class BuddyFaceView extends View {
 
             case GIGGLE:
             case CELEBRATE:
+            case COZY:
                 drawHappyArchEye(canvas, leftEyeX, eyesY, eyeW, eyeH, accent, dp);
                 drawHappyArchEye(canvas, rightEyeX, eyesY, eyeW, eyeH, accent, dp);
+                break;
+
+            case DIZZY:
+                drawRoboEye(canvas, leftEyeX, eyesY, eyeW * curEyeScaleLX, eyeH * curEyeScaleLY, theme.primaryColor, curLeftOpen, false, dp);
+                drawRoboEye(canvas, rightEyeX, eyesY, eyeW * curEyeScaleRX, eyeH * curEyeScaleRY, theme.primaryColor, curRightOpen, false, dp);
+                break;
+
+            case STARRY:
+            case EXCITED:
+                drawRoboEye(canvas, leftEyeX, eyesY, eyeW * curEyeScaleLX, eyeH * curEyeScaleLY, theme.brightColor, 1f, true, dp);
+                drawRoboEye(canvas, rightEyeX, eyesY, eyeW * curEyeScaleRX, eyeH * curEyeScaleRY, theme.brightColor, 1f, true, dp);
+                break;
+
+            case SHY:
+            case POUTY:
+                drawRoboEye(canvas, leftEyeX, eyesY, eyeW * curEyeScaleLX, eyeH * curEyeScaleLY,
+                        theme.primaryColor, curLeftOpen, false, dp);
+                drawRoboEye(canvas, rightEyeX, eyesY, eyeW * curEyeScaleRX, eyeH * curEyeScaleRY,
+                        theme.primaryColor, curRightOpen, false, dp);
+                drawEyelidMasks(canvas, leftEyeX, eyesY, eyeW * curEyeScaleLX, eyeH * curEyeScaleLY, true, dp);
+                drawEyelidMasks(canvas, rightEyeX, eyesY, eyeW * curEyeScaleRX, eyeH * curEyeScaleRY, false, dp);
                 break;
 
             case WINK:
@@ -1767,6 +1814,7 @@ public class BuddyFaceView extends View {
         switch (currentMood) {
             case GIGGLE:
             case CELEBRATE:
+            case EXCITED:
                 eyePaint.setColor(theme.blushColor);
                 eyePaint.setAlpha(225);
                 tempRect.set(cx - mouthW * 0.56f, cy - mouthH * 0.3f, cx + mouthW * 0.56f, cy + mouthH * 1.1f);
@@ -1777,6 +1825,8 @@ public class BuddyFaceView extends View {
             case LOVE:
             case HAPPY:
             case WINK:
+            case COZY:
+            case SHY:
                 tempRect.set(cx - mouthW * 0.50f, cy - mouthH * 0.32f, cx, cy + mouthH * 0.46f);
                 canvas.drawArc(tempRect, 15f, 155f, false, mouthPaint);
                 tempRect.set(cx, cy - mouthH * 0.32f, cx + mouthW * 0.50f, cy + mouthH * 0.46f);
@@ -1802,11 +1852,13 @@ public class BuddyFaceView extends View {
                 break;
 
             case SAD:
+            case POUTY:
                 tempRect.set(cx - mouthW * 0.42f, cy + mouthH * 0.15f, cx + mouthW * 0.42f, cy + mouthH * 0.78f);
                 canvas.drawArc(tempRect, 200f, 140f, false, mouthPaint);
                 break;
 
             case CONFUSED:
+            case DIZZY:
                 tempPath.reset();
                 tempPath.moveTo(cx - mouthW * 0.38f, cy + mouthH * 0.22f);
                 tempPath.quadTo(cx - mouthW * 0.15f, cy, cx, cy + mouthH * 0.22f);
@@ -1816,7 +1868,8 @@ public class BuddyFaceView extends View {
 
             case CURIOUS:
             case SURPRISED:
-                float pop = currentMood == BuddyMood.SURPRISED ? 0.24f : 0.16f;
+            case STARRY:
+                float pop = (currentMood == BuddyMood.SURPRISED || currentMood == BuddyMood.STARRY) ? 0.24f : 0.16f;
                 canvas.drawCircle(cx, cy + mouthH * 0.25f, mouthW * pop, mouthPaint);
                 break;
 
@@ -2634,7 +2687,7 @@ public class BuddyFaceView extends View {
                     updateLookTowardFinger(x, y);
                     if (Math.hypot(x - downX, y - downY) > touchSlop) {
                         draggedDuringTouch = true;
-                        handleDragReaction(y, now);
+                        handleDragReaction(x, y, now);
                     }
                 }
                 return true;
@@ -2693,11 +2746,15 @@ public class BuddyFaceView extends View {
         }
     }
 
-    private void handleDragReaction(float y, long now) {
-        if (currentMood == BuddyMood.COOL || now - lastPetSoundMs < 1100L) {
+    private void handleDragReaction(float x, float y, long now) {
+        if (currentMood == BuddyMood.COOL || now - lastPetSoundMs < 950L) {
             return;
         }
         lastPetSoundMs = now;
+        if (facePack == FacePack.FLUFFY_PUPPY) {
+            handlePuppyZoneReaction(fluffyPuppyRenderer.hitTest(x, y), true);
+            return;
+        }
         int h = getHeight();
         if (y < h * 0.34f) {
             addXp(2);
@@ -2734,6 +2791,11 @@ public class BuddyFaceView extends View {
         if (currentMood == BuddyMood.COOL) {
             showStatus("Double-tap to take shades off!", 2000L);
             soundEffects.playTapClick();
+            return;
+        }
+
+        if (facePack == FacePack.FLUFFY_PUPPY) {
+            handlePuppyZoneReaction(fluffyPuppyRenderer.hitTest(x, y), false);
             return;
         }
 
@@ -2787,6 +2849,187 @@ public class BuddyFaceView extends View {
                 showStatus("Happy Buddy!", 1900L);
                 soundEffects.playHappyChirp();
             }
+        }
+    }
+
+    private void handlePuppyZoneReaction(FluffyPuppyRenderer.TouchZone zone, boolean isRub) {
+        fluffyPuppyRenderer.triggerZoneReaction(zone);
+        int step = tapCycleIndex++;
+        switch (zone) {
+            case LEFT_EAR:
+                addXp(1);
+                if (step % 3 == 0) {
+                    setMoodTemporary(BuddyMood.CURIOUS, 2400L);
+                    showStatus("Left ear wiggle! *flop flop*", 2000L);
+                    soundEffects.playCuriousBoop();
+                } else if (step % 3 == 1) {
+                    setMoodTemporary(BuddyMood.COZY, 2500L);
+                    showStatus("Soft left ear scratches~", 2000L);
+                    soundEffects.playShyChime();
+                } else {
+                    setMoodTemporary(BuddyMood.SHY, 2400L);
+                    showStatus("Hehe, my left ear is ticklish!", 2000L);
+                    soundEffects.playGiggle();
+                }
+                break;
+
+            case RIGHT_EAR:
+                addXp(1);
+                if (step % 3 == 0) {
+                    setMoodTemporary(BuddyMood.WINK, 2300L);
+                    showStatus("Right ear perk! *wink*", 2000L);
+                    soundEffects.playWinkChime();
+                } else if (step % 3 == 1) {
+                    setMoodTemporary(BuddyMood.COZY, 2500L);
+                    showStatus("Right ear rubs feel cozy~", 2000L);
+                    soundEffects.playShyChime();
+                } else {
+                    setMoodTemporary(BuddyMood.EXCITED, 2400L);
+                    showStatus("Ear flip! Ready to play!", 2000L);
+                    soundEffects.playHappyBark();
+                }
+                break;
+
+            case HEAD_TOP:
+                addXp(2);
+                if (step % 3 == 0) {
+                    setMoodTemporary(BuddyMood.COZY, 2800L);
+                    showStatus("Head pats feel so cozy! *wag*", 2200L);
+                    soundEffects.playLovePurr();
+                } else if (step % 3 == 1) {
+                    setMoodTemporary(BuddyMood.LOVE, 2800L);
+                    showStatus("Aww, more head pats please! ♡", 2200L);
+                    soundEffects.playLovePurr();
+                } else {
+                    setMoodTemporary(BuddyMood.HAPPY, 2600L);
+                    showStatus("Good puppy! *happy tail wag*", 2200L);
+                    soundEffects.playHappyBark();
+                }
+                break;
+
+            case NOSE:
+                if (step % 3 == 0) {
+                    setMoodTemporary(BuddyMood.SURPRISED, 2100L);
+                    showStatus("Boop! *sniff sniff*", 1900L);
+                    soundEffects.playCuriousBoop();
+                } else if (step % 3 == 1) {
+                    setMoodTemporary(BuddyMood.SILLY, 2200L);
+                    showStatus("Boop! *blep* :P", 1900L);
+                    soundEffects.playSillyBlep();
+                } else {
+                    setMoodTemporary(BuddyMood.SHY, 2200L);
+                    showStatus("Eep! You booped my pink nose!", 1900L);
+                    soundEffects.playShyChime();
+                }
+                break;
+
+            case EYES:
+                if (step % 3 == 0) {
+                    setMoodTemporary(BuddyMood.POUTY, 2300L);
+                    showStatus("Hmph! Careful with my eyes!", 2000L);
+                    soundEffects.playAnnoyedBuzz();
+                } else if (step % 3 == 1) {
+                    setMoodTemporary(BuddyMood.DIZZY, 2300L);
+                    showStatus("Whoa, spinning stars! @ @", 2000L);
+                    soundEffects.playDizzyWobble();
+                } else {
+                    setMoodTemporary(BuddyMood.ANNOYED, 2200L);
+                    showStatus("Hey! Don't poke my eyes!", 2000L);
+                    soundEffects.playAnnoyedBuzz();
+                }
+                break;
+
+            case LEFT_CHEEK:
+            case RIGHT_CHEEK:
+                addXp(1);
+                if (step % 2 == 0) {
+                    setMoodTemporary(BuddyMood.SHY, 2500L);
+                    showStatus(isRub ? "Squishy cheek rubs~ ♡" : "Hehe, blushing! ♡", 2100L);
+                    soundEffects.playShyChime();
+                } else {
+                    setMoodTemporary(BuddyMood.LOVE, 2500L);
+                    showStatus("Soft fluffy cheeks!", 2100L);
+                    soundEffects.playLovePurr();
+                }
+                break;
+
+            case LEFT_PAW:
+            case RIGHT_PAW:
+                addXp(2);
+                if (step % 2 == 0) {
+                    setMoodTemporary(BuddyMood.EXCITED, 2400L);
+                    showStatus("High five! Look at my pink toe beans!", 2100L);
+                    soundEffects.playHappyBark();
+                } else {
+                    setMoodTemporary(BuddyMood.CELEBRATE, 2400L);
+                    showStatus("Paw shake! *arf arf*", 2100L);
+                    soundEffects.playWinkChime();
+                }
+                break;
+
+            case BELLY:
+                addXp(2);
+                if (step % 2 == 0) {
+                    setMoodTemporary(BuddyMood.GIGGLE, 2600L);
+                    showStatus(isRub ? "Belly rubs!! *fast tail wag*" : "Hehe, tummy tickles!", 2200L);
+                    soundEffects.playGiggle();
+                } else {
+                    setMoodTemporary(BuddyMood.EXCITED, 2500L);
+                    showStatus("So happy!! *arf arf*", 2100L);
+                    soundEffects.playHappyBark();
+                }
+                break;
+
+            case TAIL:
+                addXp(1);
+                if (step % 2 == 0) {
+                    setMoodTemporary(BuddyMood.SURPRISED, 2200L);
+                    showStatus("Whoa! Caught my fluffy tail!", 2000L);
+                    soundEffects.playSurprisedGasps();
+                } else {
+                    setMoodTemporary(BuddyMood.EXCITED, 2400L);
+                    showStatus("Turbo tail wag! *whoosh*", 2000L);
+                    soundEffects.playHappyBark();
+                }
+                break;
+
+            case LEFT_STAR:
+            case RIGHT_STAR:
+                addXp(2);
+                setMoodTemporary(BuddyMood.STARRY, 2500L);
+                showStatus("Ooh, shiny wish star! ★", 2100L);
+                soundEffects.playStarSparkle();
+                break;
+
+            case NONE:
+            default:
+                int skyStep = step % 6;
+                if (skyStep == 0) {
+                    setMoodTemporary(BuddyMood.EXCITED, 2300L);
+                    showStatus("Woof! Ready to hang out!", 1900L);
+                    soundEffects.playHappyBark();
+                } else if (skyStep == 1) {
+                    setMoodTemporary(BuddyMood.SHY, 2300L);
+                    showStatus("Feeling shy today~", 1900L);
+                    soundEffects.playShyChime();
+                } else if (skyStep == 2) {
+                    setMoodTemporary(BuddyMood.COZY, 2300L);
+                    showStatus("Comfy clouds & chill vibes!", 1900L);
+                    soundEffects.playLovePurr();
+                } else if (skyStep == 3) {
+                    setMoodTemporary(BuddyMood.POUTY, 2200L);
+                    showStatus("Hmph! Pet my head or paws!", 1900L);
+                    soundEffects.playCuriousBoop();
+                } else if (skyStep == 4) {
+                    setMoodTemporary(BuddyMood.STARRY, 2300L);
+                    showStatus("Starry eyes! ★", 1900L);
+                    soundEffects.playStarSparkle();
+                } else {
+                    setMoodTemporary(BuddyMood.DIZZY, 2200L);
+                    showStatus("Spinny dizzy pup! @ @", 1900L);
+                    soundEffects.playDizzyWobble();
+                }
+                break;
         }
     }
 

@@ -20,5 +20,11 @@ public enum BuddyMood {
     CHARGING,
     COOL,
     FOCUSED,
-    CELEBRATE
+    CELEBRATE,
+    SHY,
+    EXCITED,
+    COZY,
+    POUTY,
+    DIZZY,
+    STARRY
 }
