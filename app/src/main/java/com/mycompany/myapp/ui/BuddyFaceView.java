@@ -30,8 +30,7 @@ import java.util.Random;
 
 /**
  * Custom 60 FPS Canvas view rendering Desk Buddy's ultra-cute aesthetic face,
- * accessories, themes, ambient particles, desk clock, Pomodoro focus timer,
- * cozy desk lamp, and quick mini-games.
+ * clean single-button Menu drawer, and all 5 desk modes.
  */
 public class BuddyFaceView extends View {
 
@@ -61,11 +60,11 @@ public class BuddyFaceView extends View {
     private static final int CONFETTI_COUNT = 32;
 
     private static final int[] LAMP_COLORS = {
-            Color.parseColor("#FFB36B"), // Candle
-            Color.parseColor("#FF7A59"), // Sunset
-            Color.parseColor("#FFF4E6"), // Soft White
-            Color.parseColor("#FDA4AF"), // Sakura
-            Color.parseColor("#5EEAD4")  // Aurora
+            Color.parseColor("#FFB36B"),
+            Color.parseColor("#FF7A59"),
+            Color.parseColor("#FFF4E6"),
+            Color.parseColor("#FDA4AF"),
+            Color.parseColor("#5EEAD4")
     };
     private static final String[] LAMP_NAMES = {"Candle", "Sunset", "Warm", "Sakura", "Aurora"};
     private static final String[] RPS_CHOICES = {"Rock", "Paper", "Scissors"};
@@ -90,6 +89,7 @@ public class BuddyFaceView extends View {
     private final Paint hudBgPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint hudBorderPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint hudTextPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint menuLabelPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint clockPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint datePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint bigClockPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -99,41 +99,49 @@ public class BuddyFaceView extends View {
     private final Paint ringBgPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint ringFgPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint dimOverlayPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint menuBackdropPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
 
     private final RectF tempRect = new RectF();
     private final RectF tempRect2 = new RectF();
     private final Path tempPath = new Path();
 
-    // Top HUD hitboxes
+    // Minimal always-visible HUD (Battery + Single Menu Button)
     private final RectF batteryPillRect = new RectF();
+    private final RectF menuBtnRect = new RectF();
+
+    // Single Menu popup card & its buttons
+    private boolean menuOpen = false;
+    private final RectF menuCardRect = new RectF();
+    private final RectF menuCloseRect = new RectF();
+    private final RectF[] modeBtnRects = new RectF[DeskMode.values().length];
+    private final RectF themeBtnRect = new RectF();
+    private final RectF hatBtnRect = new RectF();
+    private final RectF coolBtnRect = new RectF();
+    private final RectF quoteBtnRect = new RectF();
     private final RectF soundBtnRect = new RectF();
     private final RectF voiceBtnRect = new RectF();
     private final RectF ambientBtnRect = new RectF();
+    private final RectF waterBtnRect = new RectF();
     private final RectF dimBtnRect = new RectF();
     private final RectF awakeBtnRect = new RectF();
 
-    // Bottom mode dock hitboxes
-    private final RectF[] modeBtnRects = new RectF[DeskMode.values().length];
+    // Section label Y positions inside menu
+    private float menuHeaderY;
+    private float menuModeLabelY;
+    private float menuStyleLabelY;
+    private float menuAudioLabelY;
 
-    // Buddy mode floating side pills
-    private final RectF themeBtnRect = new RectF();
-    private final RectF hatBtnRect = new RectF();
-    private final RectF waterBtnRect = new RectF();
-    private final RectF quoteBtnRect = new RectF();
-
-    // Focus mode controls
+    // Mode-specific interactive controls (only shown when that mode is active & menu closed)
     private final RectF focus15Rect = new RectF();
     private final RectF focus25Rect = new RectF();
     private final RectF focus50Rect = new RectF();
     private final RectF focusStartRect = new RectF();
     private final RectF focusResetRect = new RectF();
 
-    // Lamp mode controls
     private final RectF[] lampPresetRects = new RectF[LAMP_COLORS.length];
     private final RectF lampDimmerRect = new RectF();
     private final RectF lampBrighterRect = new RectF();
 
-    // Mini-games controls
     private final RectF rpsRockRect = new RectF();
     private final RectF rpsPaperRect = new RectF();
     private final RectF rpsScissorsRect = new RectF();
@@ -155,7 +163,6 @@ public class BuddyFaceView extends View {
     private final int[] confettiColor = new int[CONFETTI_COUNT];
     private long confettiUntilMs = 0L;
 
-    // Floating hearts on LOVE mood
     private final float[] heartX = new float[6];
     private final float[] heartPhase = new float[6];
 
@@ -269,7 +276,7 @@ public class BuddyFaceView extends View {
         this.gestureDetector = new GestureDetector(context, new GestureDetector.SimpleOnGestureListener() {
             @Override
             public boolean onDoubleTap(MotionEvent e) {
-                if (deskMode == DeskMode.BUDDY && !isOnAnyButton(e.getX(), e.getY())) {
+                if (!menuOpen && deskMode == DeskMode.BUDDY && !isOnTopButton(e.getX(), e.getY())) {
                     toggleCoolMode();
                     return true;
                 }
@@ -277,7 +284,7 @@ public class BuddyFaceView extends View {
             }
         });
 
-        showStatus("Hi! Pet my head, try Themes, or switch Modes below!", 3600L);
+        showStatus("Pet my head or tap Menu for modes & themes!", 3600L);
     }
 
     private void initPaints() {
@@ -299,6 +306,10 @@ public class BuddyFaceView extends View {
         hudTextPaint.setColor(TEXT_PRIMARY);
         hudTextPaint.setTextAlign(Paint.Align.CENTER);
         hudTextPaint.setTypeface(Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD));
+
+        menuLabelPaint.setColor(TEXT_MUTED);
+        menuLabelPaint.setTextAlign(Paint.Align.LEFT);
+        menuLabelPaint.setTypeface(Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD));
 
         clockPaint.setColor(TEXT_PRIMARY);
         clockPaint.setTextAlign(Paint.Align.LEFT);
@@ -329,6 +340,9 @@ public class BuddyFaceView extends View {
 
         dimOverlayPaint.setStyle(Paint.Style.FILL);
         dimOverlayPaint.setColor(Color.argb(145, 0, 0, 0));
+
+        menuBackdropPaint.setStyle(Paint.Style.FILL);
+        menuBackdropPaint.setColor(Color.argb(175, 2, 4, 10));
     }
 
     private void initParticles() {
@@ -437,98 +451,118 @@ public class BuddyFaceView extends View {
 
     private void layoutAllControls(int w, int h) {
         float dp = getResources().getDisplayMetrics().density;
-        float scale = Math.min(1f, w / (600f * dp));
-        float pad = 12f * dp * scale;
-        float btnH = 30f * dp * Math.max(0.85f, scale);
-        float gap = 6f * dp * scale;
+        float topScale = Math.min(1f, w / (540f * dp));
+        float pad = 14f * dp;
+        float topBtnH = 32f * dp * Math.max(0.85f, topScale);
+        float gap = 8f * dp;
 
-        // Top-right HUD pills
-        float right = w - pad;
-        float top = pad;
+        // Top-right minimal HUD: single Menu button + small battery badge
+        float menuW = 86f * dp;
+        menuBtnRect.set(w - pad - menuW, pad, w - pad, pad + topBtnH);
 
-        float awakeW = 68f * dp * scale;
-        awakeBtnRect.set(right - awakeW, top, right, top + btnH);
-        right = awakeBtnRect.left - gap;
+        float batW = 64f * dp;
+        batteryPillRect.set(menuBtnRect.left - gap - batW, pad, menuBtnRect.left - gap, pad + topBtnH);
 
-        float dimW = 46f * dp * scale;
-        dimBtnRect.set(right - dimW, top, right, top + btnH);
-        right = dimBtnRect.left - gap;
+        // Single centered Menu overlay card
+        float menuScale = Math.min(1f, Math.min(w / (560f * dp), h / (325f * dp)));
+        float cardW = Math.min(w - 28f * dp, 520f * dp);
+        float mPad = 14f * dp * menuScale;
+        float mGap = 7f * dp * menuScale;
+        float rowH = 31f * dp * menuScale;
+        float labelH = 14f * dp * menuScale;
+        float headerH = 26f * dp * menuScale;
 
-        float ambW = 78f * dp * scale;
-        ambientBtnRect.set(right - ambW, top, right, top + btnH);
-        right = ambientBtnRect.left - gap;
+        float cardH = mPad + headerH + mGap * 1.2f
+                + labelH + rowH + mGap * 1.2f
+                + labelH + rowH + mGap * 1.2f
+                + labelH + rowH + mGap + rowH + mPad;
 
-        float voiceW = 66f * dp * scale;
-        voiceBtnRect.set(right - voiceW, top, right, top + btnH);
-        right = voiceBtnRect.left - gap;
+        float cardLeft = (w - cardW) * 0.5f;
+        float cardTop = (h - cardH) * 0.5f;
+        menuCardRect.set(cardLeft, cardTop, cardLeft + cardW, cardTop + cardH);
 
-        float soundW = 62f * dp * scale;
-        soundBtnRect.set(right - soundW, top, right, top + btnH);
-        right = soundBtnRect.left - gap;
+        float innerLeft = cardLeft + mPad;
+        float innerW = cardW - mPad * 2f;
+        float y = cardTop + mPad;
 
-        float batW = 58f * dp * scale;
-        batteryPillRect.set(right - batW, top, right, top + btnH);
+        // Header + Close X
+        menuHeaderY = y + headerH * 0.72f;
+        float closeSize = 28f * dp * menuScale;
+        menuCloseRect.set(cardLeft + cardW - mPad - closeSize, y, cardLeft + cardW - mPad, y + closeSize);
+        y += headerH + mGap * 1.2f;
 
-        // Bottom mode dock (centered)
+        // Section 1: Modes (5 buttons)
+        menuModeLabelY = y + labelH * 0.75f;
+        y += labelH;
         int modeCount = DeskMode.values().length;
-        float modeW = 62f * dp * Math.max(0.82f, scale);
-        float totalModeW = modeCount * modeW + (modeCount - 1) * gap;
-        float modeStartX = (w - totalModeW) * 0.5f;
-        float modeTop = h - pad - btnH;
+        float modeBtnW = (innerW - mGap * (modeCount - 1)) / modeCount;
         for (int i = 0; i < modeCount; i++) {
-            float left = modeStartX + i * (modeW + gap);
-            modeBtnRects[i].set(left, modeTop, left + modeW, modeTop + btnH);
+            float bx = innerLeft + i * (modeBtnW + mGap);
+            modeBtnRects[i].set(bx, y, bx + modeBtnW, y + rowH);
         }
+        y += rowH + mGap * 1.2f;
 
-        // Buddy mode corner chips (bottom-left & bottom-right above dock if narrow, or beside dock if wide)
-        float chipW = 78f * dp * Math.max(0.82f, scale);
-        float chipTop = (w >= 680f * dp) ? modeTop : (modeTop - btnH - gap);
-        themeBtnRect.set(pad, chipTop, pad + chipW, chipTop + btnH);
-        hatBtnRect.set(themeBtnRect.right + gap, chipTop, themeBtnRect.right + gap + chipW, chipTop + btnH);
+        // Section 2: Style & Fun (4 buttons)
+        menuStyleLabelY = y + labelH * 0.75f;
+        y += labelH;
+        float styleW = (innerW - mGap * 3f) / 4f;
+        themeBtnRect.set(innerLeft, y, innerLeft + styleW, y + rowH);
+        hatBtnRect.set(themeBtnRect.right + mGap, y, themeBtnRect.right + mGap + styleW, y + rowH);
+        coolBtnRect.set(hatBtnRect.right + mGap, y, hatBtnRect.right + mGap + styleW, y + rowH);
+        quoteBtnRect.set(coolBtnRect.right + mGap, y, coolBtnRect.right + mGap + styleW, y + rowH);
+        y += rowH + mGap * 1.2f;
 
-        quoteBtnRect.set(w - pad - chipW, chipTop, w - pad, chipTop + btnH);
-        waterBtnRect.set(quoteBtnRect.left - gap - chipW, chipTop, quoteBtnRect.left - gap, chipTop + btnH);
+        // Section 3: Audio & Desk (2 rows of 3 buttons)
+        menuAudioLabelY = y + labelH * 0.75f;
+        y += labelH;
+        float audioW = (innerW - mGap * 2f) / 3f;
+        soundBtnRect.set(innerLeft, y, innerLeft + audioW, y + rowH);
+        voiceBtnRect.set(soundBtnRect.right + mGap, y, soundBtnRect.right + mGap + audioW, y + rowH);
+        ambientBtnRect.set(voiceBtnRect.right + mGap, y, voiceBtnRect.right + mGap + audioW, y + rowH);
+        y += rowH + mGap;
+        waterBtnRect.set(innerLeft, y, innerLeft + audioW, y + rowH);
+        dimBtnRect.set(waterBtnRect.right + mGap, y, waterBtnRect.right + mGap + audioW, y + rowH);
+        awakeBtnRect.set(dimBtnRect.right + mGap, y, dimBtnRect.right + mGap + audioW, y + rowH);
 
-        // Focus mode buttons (right half of screen)
+        // Mode-specific controls (Focus, Lamp, Games)
+        float modeBtnH = 34f * dp * Math.max(0.85f, topScale);
         float focusPanelX = w * 0.56f;
         float focusPanelW = w * 0.36f;
         float fBtnW = (focusPanelW - 2 * gap) / 3f;
-        float fRow1Y = h * 0.56f;
-        focus15Rect.set(focusPanelX, fRow1Y, focusPanelX + fBtnW, fRow1Y + btnH);
-        focus25Rect.set(focus15Rect.right + gap, fRow1Y, focus15Rect.right + gap + fBtnW, fRow1Y + btnH);
-        focus50Rect.set(focus25Rect.right + gap, fRow1Y, focus25Rect.right + gap + fBtnW, fRow1Y + btnH);
+        float fRow1Y = h * 0.58f;
+        focus15Rect.set(focusPanelX, fRow1Y, focusPanelX + fBtnW, fRow1Y + modeBtnH);
+        focus25Rect.set(focus15Rect.right + gap, fRow1Y, focus15Rect.right + gap + fBtnW, fRow1Y + modeBtnH);
+        focus50Rect.set(focus25Rect.right + gap, fRow1Y, focus25Rect.right + gap + fBtnW, fRow1Y + modeBtnH);
 
-        float fRow2Y = fRow1Y + btnH + gap * 1.4f;
+        float fRow2Y = fRow1Y + modeBtnH + gap * 1.3f;
         float halfW = (focusPanelW - gap) * 0.5f;
-        focusStartRect.set(focusPanelX, fRow2Y, focusPanelX + halfW, fRow2Y + btnH * 1.15f);
-        focusResetRect.set(focusStartRect.right + gap, fRow2Y, focusStartRect.right + gap + halfW, fRow2Y + btnH * 1.15f);
+        focusStartRect.set(focusPanelX, fRow2Y, focusPanelX + halfW, fRow2Y + modeBtnH * 1.15f);
+        focusResetRect.set(focusStartRect.right + gap, fRow2Y, focusStartRect.right + gap + halfW, fRow2Y + modeBtnH * 1.15f);
 
-        // Lamp mode controls (centered above dock)
-        float lampChipW = 68f * dp * Math.max(0.85f, scale);
+        float lampChipW = 72f * dp * Math.max(0.85f, topScale);
         float totalLampW = LAMP_COLORS.length * lampChipW + (LAMP_COLORS.length - 1) * gap;
         float lx = (w - totalLampW) * 0.5f;
-        float ly = h * 0.54f;
+        float ly = h * 0.56f;
         for (int i = 0; i < LAMP_COLORS.length; i++) {
-            lampPresetRects[i].set(lx + i * (lampChipW + gap), ly, lx + i * (lampChipW + gap) + lampChipW, ly + btnH);
+            lampPresetRects[i].set(lx + i * (lampChipW + gap), ly, lx + i * (lampChipW + gap) + lampChipW, ly + modeBtnH);
         }
-        float bW = 92f * dp * Math.max(0.85f, scale);
-        float by = ly + btnH + gap * 1.6f;
-        lampDimmerRect.set(w * 0.5f - bW - gap * 0.5f, by, w * 0.5f - gap * 0.5f, by + btnH);
-        lampBrighterRect.set(w * 0.5f + gap * 0.5f, by, w * 0.5f + gap * 0.5f + bW, by + btnH);
+        float bW = 98f * dp * Math.max(0.85f, topScale);
+        float by = ly + modeBtnH + gap * 1.5f;
+        lampDimmerRect.set(w * 0.5f - bW - gap * 0.5f, by, w * 0.5f - gap * 0.5f, by + modeBtnH);
+        lampBrighterRect.set(w * 0.5f + gap * 0.5f, by, w * 0.5f + gap * 0.5f + bW, by + modeBtnH);
 
-        // Mini-games controls (left card: RPS, right card: Coin/Dice)
-        float gTop = h * 0.54f;
-        float rpsW = 72f * dp * Math.max(0.82f, scale);
+        float gTop = h * 0.58f;
+        float rpsW = 74f * dp * Math.max(0.82f, topScale);
         float rpsTotal = rpsW * 3 + gap * 2;
         float rpsStart = w * 0.28f - rpsTotal * 0.5f;
-        rpsRockRect.set(rpsStart, gTop, rpsStart + rpsW, gTop + btnH * 1.15f);
-        rpsPaperRect.set(rpsRockRect.right + gap, gTop, rpsRockRect.right + gap + rpsW, gTop + btnH * 1.15f);
-        rpsScissorsRect.set(rpsPaperRect.right + gap, gTop, rpsPaperRect.right + gap + rpsW, gTop + btnH * 1.15f);
+        rpsRockRect.set(rpsStart, gTop, rpsStart + rpsW, gTop + modeBtnH * 1.15f);
+        rpsPaperRect.set(rpsRockRect.right + gap, gTop, rpsRockRect.right + gap + rpsW, gTop + modeBtnH * 1.15f);
+        rpsScissorsRect.set(rpsPaperRect.right + gap, gTop, rpsPaperRect.right + gap + rpsW, gTop + modeBtnH * 1.15f);
 
-        float luckW = 96f * dp * Math.max(0.82f, scale);
+        float luckW = 98f * dp * Math.max(0.82f, topScale);
         float luckStart = w * 0.74f - (luckW * 2 + gap) * 0.5f;
-        coinFlipRect.set(luckStart, gTop, luckStart + luckW, gTop + btnH * 1.15f);
-        diceRollRect.set(coinFlipRect.right + gap, gTop, coinFlipRect.right + gap + luckW, gTop + btnH * 1.15f);
+        coinFlipRect.set(luckStart, gTop, luckStart + luckW, gTop + modeBtnH * 1.15f);
+        diceRollRect.set(coinFlipRect.right + gap, gTop, coinFlipRect.right + gap + luckW, gTop + modeBtnH * 1.15f);
     }
 
     private void stepAnimation() {
@@ -537,7 +571,6 @@ public class BuddyFaceView extends View {
         lastFrameMs = now;
         elapsedSec += dt;
 
-        // Recover temporary reactions back to neutral
         if (moodExpiresAtMs > 0L && now >= moodExpiresAtMs) {
             moodExpiresAtMs = 0L;
             if (currentMood != BuddyMood.COOL && currentMood != BuddyMood.SLEEPY && currentMood != BuddyMood.FOCUSED) {
@@ -545,14 +578,12 @@ public class BuddyFaceView extends View {
             }
         }
 
-        // Auto-sleep if completely idle in Buddy mode
-        if (deskMode == DeskMode.BUDDY && !isCharging && currentMood == BuddyMood.NEUTRAL
+        if (deskMode == DeskMode.BUDDY && !menuOpen && !isCharging && currentMood == BuddyMood.NEUTRAL
                 && (now - lastInteractionMs) > IDLE_SLEEP_MS) {
             currentMood = BuddyMood.SLEEPY;
             soundEffects.playSleepyYawn();
         }
 
-        // Water hydration reminder
         if (waterReminderOn && now >= nextWaterReminderMs) {
             nextWaterReminderMs = now + WATER_INTERVAL_MS;
             showStatus("Hydration check! Sip some water 💧", 4500L);
@@ -560,7 +591,6 @@ public class BuddyFaceView extends View {
             voiceHelper.speak("Time for a sip of water!");
         }
 
-        // Pomodoro countdown
         if (focusRunning) {
             long elapsedFocus = now - lastFocusTickMs;
             lastFocusTickMs = now;
@@ -579,12 +609,10 @@ public class BuddyFaceView extends View {
             lastFocusTickMs = now;
         }
 
-        // Smooth eye look interpolation
         float lerpRate = Math.min(1f, dt * 8.5f);
         lookX += (targetLookX - lookX) * lerpRate;
         lookY += (targetLookY - lookY) * lerpRate;
 
-        // Idle wandering gaze
         if (!fingerActive && now >= nextLookSwitchMs) {
             if (currentMood == BuddyMood.SLEEPY || currentMood == BuddyMood.COOL) {
                 targetLookX = 0f;
@@ -599,7 +627,6 @@ public class BuddyFaceView extends View {
             scheduleNextLook(now);
         }
 
-        // Natural blinking
         if (!blinking && now >= nextBlinkMs && currentMood != BuddyMood.SLEEPY) {
             blinking = true;
             blinkProgress = 0f;
@@ -618,7 +645,6 @@ public class BuddyFaceView extends View {
             }
         }
 
-        // Drift ambient particles upward
         for (int i = 0; i < PARTICLE_COUNT; i++) {
             particleY[i] -= particleSpeed[i] * dt;
             if (particleY[i] < -0.06f) {
@@ -627,7 +653,6 @@ public class BuddyFaceView extends View {
             }
         }
 
-        // Update confetti physics if celebrating
         if (now < confettiUntilMs) {
             for (int i = 0; i < CONFETTI_COUNT; i++) {
                 confettiX[i] += confettiVx[i] * dt;
@@ -635,7 +660,6 @@ public class BuddyFaceView extends View {
             }
         }
 
-        // Update clock strings
         if (now - lastClockUpdateMs >= 500L || cachedTimeStr.isEmpty()) {
             lastClockUpdateMs = now;
             reusableDate.setTime(System.currentTimeMillis());
@@ -667,15 +691,16 @@ public class BuddyFaceView extends View {
 
         if (deskMode == DeskMode.LAMP) {
             drawLampMode(canvas, w, h, dp);
-            drawTopHud(canvas, w, h, dp);
-            drawModeDock(canvas, w, h, dp);
+            drawMinimalTopHud(canvas, w, h, dp);
+            if (menuOpen) {
+                drawMenuOverlay(canvas, w, h, dp);
+            }
             if (nightDim) {
                 canvas.drawRect(0, 0, w, h, dimOverlayPaint);
             }
             return;
         }
 
-        // Aesthetic themed backdrop + soft glow + subtle robot visor border
         canvas.drawColor(theme.bgColor);
         canvas.drawRect(0, 0, w, h, bgGlowPaint);
         drawVisorFrame(canvas, w, h, dp);
@@ -699,22 +724,21 @@ public class BuddyFaceView extends View {
                 break;
             case BUDDY:
             default:
-                drawFace(canvas, w * 0.5f, h * 0.48f, Math.min(w, h) * 0.92f, dp, true);
+                drawFace(canvas, w * 0.5f, h * 0.50f, Math.min(w, h) * 0.96f, dp, true);
                 break;
         }
         canvas.restore();
 
-        // Celebration confetti overlay
         if (SystemClock.uptimeMillis() < confettiUntilMs) {
             drawConfetti(canvas, w, h, dp);
         }
 
-        drawTopHud(canvas, w, h, dp);
-        if (deskMode == DeskMode.BUDDY) {
-            drawBuddySidePills(canvas, dp);
-        }
-        drawModeDock(canvas, w, h, dp);
+        drawMinimalTopHud(canvas, w, h, dp);
         drawStatusToast(canvas, w, h, dp);
+
+        if (menuOpen) {
+            drawMenuOverlay(canvas, w, h, dp);
+        }
 
         if (nightDim) {
             canvas.drawRect(0, 0, w, h, dimOverlayPaint);
@@ -723,11 +747,11 @@ public class BuddyFaceView extends View {
 
     private void drawVisorFrame(Canvas canvas, int w, int h, float dp) {
         framePaint.setColor(theme.primaryColor);
-        framePaint.setAlpha(38);
+        framePaint.setAlpha(36);
         framePaint.setStrokeWidth(1.5f * dp);
         float inset = 6f * dp;
         tempRect.set(inset, inset, w - inset, h - inset);
-        canvas.drawRoundRect(tempRect, 24f * dp, 24f * dp, framePaint);
+        canvas.drawRoundRect(tempRect, 26f * dp, 26f * dp, framePaint);
     }
 
     private void drawParticles(Canvas canvas, int w, int h, float dp) {
@@ -740,7 +764,6 @@ public class BuddyFaceView extends View {
             float py = particleY[i] * h;
             float r = particleRadius[i] * dp;
             if (particleIsStar[i]) {
-                // Tiny four-point sparkle
                 canvas.drawLine(px - r * 1.4f, py, px + r * 1.4f, py, particlePaint);
                 canvas.drawLine(px, py - r * 1.4f, px, py + r * 1.4f, particlePaint);
                 canvas.drawCircle(px, py, r * 0.55f, particlePaint);
@@ -784,7 +807,6 @@ public class BuddyFaceView extends View {
             drawAccessory(canvas, centerX + gazeShiftX * 0.25f, eyesY, eyeSpacing, eyeW, eyeH, base, dp);
         }
 
-        // Soft anime blush + diagonal blush lines
         if (currentMood == BuddyMood.LOVE || currentMood == BuddyMood.HAPPY
                 || currentMood == BuddyMood.GIGGLE || currentMood == BuddyMood.CELEBRATE) {
             float blushY = eyesY + eyeH * 0.56f;
@@ -795,17 +817,14 @@ public class BuddyFaceView extends View {
             drawBlushOval(canvas, centerX + blushOffset, blushY, eyeW * 0.30f, eyeH * 0.12f, dp);
         }
 
-        // Floating mini hearts in LOVE mood
         if (currentMood == BuddyMood.LOVE && fullAccessories) {
             drawFloatingHearts(canvas, centerX, eyesY - eyeH * 0.4f, base, dp);
         }
 
-        // Cute eyebrows
         if (currentMood != BuddyMood.COOL && currentMood != BuddyMood.ANNOYED) {
             drawEyebrows(canvas, leftEyeX, rightEyeX, eyesY - eyeH * 0.66f, eyeW, dp);
         }
 
-        // Eyes by mood
         int accent = getMoodAccentColor();
         switch (currentMood) {
             case LOVE:
@@ -871,7 +890,6 @@ public class BuddyFaceView extends View {
                 float earW = base * 0.17f;
                 drawCatEar(canvas, cx - earX, earBaseY, earW, earH, -0.18f, dp);
                 drawCatEar(canvas, cx + earX, earBaseY, earW, earH, 0.18f, dp);
-                // Cute cheek whiskers
                 mouthPaint.setColor(theme.primaryColor);
                 mouthPaint.setAlpha(110);
                 mouthPaint.setStrokeWidth(2.5f * dp);
@@ -989,7 +1007,6 @@ public class BuddyFaceView extends View {
     private void drawBlushOval(Canvas canvas, float cx, float cy, float rx, float ry, float dp) {
         tempRect.set(cx - rx, cy - ry, cx + rx, cy + ry);
         canvas.drawOval(tempRect, blushPaint);
-        // Subtle cute diagonal blush lines
         mouthPaint.setColor(theme.blushColor);
         mouthPaint.setAlpha(175);
         mouthPaint.setStrokeWidth(2.2f * dp);
@@ -1027,7 +1044,6 @@ public class BuddyFaceView extends View {
         float curH = eyeH * openFactor;
         float corner = Math.min(eyeW, curH) * 0.42f;
 
-        // Soft outer bloom
         eyeGlowPaint.setColor(color);
         eyeGlowPaint.setAlpha(48);
         float glowPad = 10f * dp;
@@ -1035,19 +1051,16 @@ public class BuddyFaceView extends View {
                 cx + eyeW * 0.5f + glowPad, cy + curH * 0.5f + glowPad);
         canvas.drawRoundRect(tempRect, corner + glowPad, corner + glowPad, eyeGlowPaint);
 
-        // Main glossy eye body
         eyePaint.setColor(color);
         eyePaint.setAlpha(255);
         tempRect.set(cx - eyeW * 0.5f, cy - curH * 0.5f, cx + eyeW * 0.5f, cy + curH * 0.5f);
         canvas.drawRoundRect(tempRect, corner, corner, eyePaint);
 
-        // Inner soft bright core
         eyeGlowPaint.setColor(theme.brightColor);
         eyeGlowPaint.setAlpha(65);
         tempRect.set(cx - eyeW * 0.34f, cy - curH * 0.34f, cx + eyeW * 0.34f, cy + curH * 0.34f);
         canvas.drawRoundRect(tempRect, corner * 0.7f, corner * 0.7f, eyeGlowPaint);
 
-        // Glossy double anime eye highlights
         if (openFactor > 0.45f) {
             highlightPaint.setAlpha(225);
             float dotR = eyeW * 0.135f;
@@ -1064,7 +1077,6 @@ public class BuddyFaceView extends View {
         drawCuteSquircleEye(canvas, lx, eyesY, eyeW * 0.92f, eyeH * 0.78f, theme.primaryColor, 1f, dp);
         drawCuteSquircleEye(canvas, rx, eyesY, eyeW * 0.92f, eyeH * 0.78f, theme.primaryColor, 1f, dp);
 
-        // Cute round study spectacles
         coolRimPaint.setColor(GOLD_CROWN);
         coolRimPaint.setStrokeWidth(4f * dp);
         float r = Math.max(eyeW, eyeH) * 0.68f;
@@ -1253,9 +1265,8 @@ public class BuddyFaceView extends View {
     }
 
     private void drawClockMode(Canvas canvas, int w, int h, float dp) {
-        // Left: Giant dreamy digital desk clock
         float clockX = w * 0.09f;
-        float clockY = h * 0.54f;
+        float clockY = h * 0.56f;
 
         bigClockPaint.setColor(TEXT_PRIMARY);
         bigClockPaint.setTextSize(Math.min(h * 0.30f, w * 0.15f));
@@ -1271,15 +1282,13 @@ public class BuddyFaceView extends View {
         canvas.drawText(cachedDateStr + "  •  " + (isCharging ? "Charging " : "") + batteryPercent + "%",
                 clockX, clockY + 34f * dp, datePaint);
 
-        // Right: Cute mini Buddy companion peeking beside the clock
-        drawFace(canvas, w * 0.77f, h * 0.50f, Math.min(w, h) * 0.46f, dp, true);
+        drawFace(canvas, w * 0.77f, h * 0.52f, Math.min(w, h) * 0.48f, dp, true);
     }
 
     private void drawFocusMode(Canvas canvas, int w, int h, float dp) {
-        // Left: Glowing Pomodoro ring + countdown
         float ringCx = w * 0.28f;
-        float ringCy = h * 0.49f;
-        float ringR = Math.min(w, h) * 0.27f;
+        float ringCy = h * 0.52f;
+        float ringR = Math.min(w, h) * 0.28f;
 
         ringBgPaint.setColor(theme.hudBorder);
         ringBgPaint.setStrokeWidth(11f * dp);
@@ -1306,15 +1315,13 @@ public class BuddyFaceView extends View {
         hudTextPaint.setTextSize(12f * dp);
         canvas.drawText(focusRunning ? "FOCUSING" : "READY", ringCx, ringCy + 24f * dp, hudTextPaint);
 
-        // Right-top: Mini Study Buddy with glasses
         BuddyMood savedMood = currentMood;
         if (focusRunning && currentMood == BuddyMood.NEUTRAL) {
             currentMood = BuddyMood.FOCUSED;
         }
-        drawFace(canvas, w * 0.74f, h * 0.34f, Math.min(w, h) * 0.35f, dp, false);
+        drawFace(canvas, w * 0.74f, h * 0.35f, Math.min(w, h) * 0.36f, dp, false);
         currentMood = savedMood;
 
-        // Right-bottom: Preset & Start/Reset pills
         hudTextPaint.setTextSize(12f * dp);
         drawPill(canvas, focus15Rect, "15m", focusMinutes == 15);
         drawPill(canvas, focus25Rect, "25m", focusMinutes == 25);
@@ -1330,9 +1337,9 @@ public class BuddyFaceView extends View {
         int b = Math.round(Color.blue(baseColor) * lampBrightness);
         canvas.drawColor(Color.rgb(r, g, b));
 
-        hudTextPaint.setColor(Color.rgb(20, 20, 24));
+        hudTextPaint.setColor(Color.rgb(22, 22, 26));
         hudTextPaint.setTextSize(20f * dp);
-        canvas.drawText("Cozy Desk Lamp • " + Math.round(lampBrightness * 100) + "%", w * 0.5f, h * 0.40f, hudTextPaint);
+        canvas.drawText("Cozy Desk Lamp • " + Math.round(lampBrightness * 100) + "%", w * 0.5f, h * 0.42f, hudTextPaint);
 
         hudTextPaint.setTextSize(12f * dp);
         for (int i = 0; i < LAMP_COLORS.length; i++) {
@@ -1343,86 +1350,120 @@ public class BuddyFaceView extends View {
     }
 
     private void drawGamesMode(Canvas canvas, int w, int h, float dp) {
-        // Mini Buddy watching the game at top-center
-        drawFace(canvas, w * 0.5f, h * 0.25f, Math.min(w, h) * 0.28f, dp, false);
+        drawFace(canvas, w * 0.5f, h * 0.27f, Math.min(w, h) * 0.30f, dp, false);
 
-        // Left card: Rock Paper Scissors
         hudTextPaint.setColor(theme.brightColor);
         hudTextPaint.setTextSize(15f * dp);
-        canvas.drawText(rpsHeadline, w * 0.28f, h * 0.44f, hudTextPaint);
+        canvas.drawText(rpsHeadline, w * 0.28f, h * 0.47f, hudTextPaint);
         hudTextPaint.setColor(TEXT_MUTED);
         hudTextPaint.setTextSize(12f * dp);
-        canvas.drawText(rpsDetail, w * 0.28f, h * 0.49f, hudTextPaint);
+        canvas.drawText(rpsDetail, w * 0.28f, h * 0.52f, hudTextPaint);
 
         drawPill(canvas, rpsRockRect, "Rock", false);
         drawPill(canvas, rpsPaperRect, "Paper", false);
         drawPill(canvas, rpsScissorsRect, "Scissors", false);
 
-        // Right card: Coin Flip & Lucky Dice
         hudTextPaint.setColor(theme.brightColor);
         hudTextPaint.setTextSize(15f * dp);
-        canvas.drawText("Quick Luck", w * 0.74f, h * 0.44f, hudTextPaint);
+        canvas.drawText("Quick Luck", w * 0.74f, h * 0.47f, hudTextPaint);
         hudTextPaint.setColor(TEXT_MUTED);
         hudTextPaint.setTextSize(12f * dp);
-        canvas.drawText(luckResult, w * 0.74f, h * 0.49f, hudTextPaint);
+        canvas.drawText(luckResult, w * 0.74f, h * 0.52f, hudTextPaint);
 
         drawPill(canvas, coinFlipRect, "Flip Coin", false);
         drawPill(canvas, diceRollRect, "Roll Dice", false);
     }
 
-    private void drawTopHud(Canvas canvas, int w, int h, float dp) {
-        float scale = Math.min(1f, w / (600f * dp));
-        float pad = 12f * dp * scale;
+    private void drawMinimalTopHud(Canvas canvas, int w, int h, float dp) {
+        float pad = 14f * dp;
 
-        // Top-left clock + XP level
-        clockPaint.setTextSize(22f * dp * Math.max(0.85f, scale));
-        datePaint.setTextSize(11.5f * dp * Math.max(0.85f, scale));
-        datePaint.setColor(TEXT_MUTED);
+        // Top-left minimal clock & date (hidden in big Clock mode to avoid duplicate)
+        if (deskMode != DeskMode.CLOCK) {
+            clockPaint.setColor(deskMode == DeskMode.LAMP ? Color.rgb(24, 24, 28) : TEXT_PRIMARY);
+            datePaint.setColor(deskMode == DeskMode.LAMP ? Color.rgb(55, 55, 62) : TEXT_MUTED);
+            clockPaint.setTextSize(20f * dp);
+            datePaint.setTextSize(11.5f * dp);
+            canvas.drawText(cachedTimeStr, pad, pad + 19f * dp, clockPaint);
+            canvas.drawText(cachedDateStr, pad, pad + 35f * dp, datePaint);
+        }
 
-        canvas.drawText(cachedTimeStr, pad, pad + 20f * dp, clockPaint);
-        int level = (xp / 100) + 1;
-        canvas.drawText(cachedDateStr + "  •  Lv." + level + " (" + xp + " XP)",
-                pad, pad + 36f * dp, datePaint);
-
-        // Top-right pills
-        hudTextPaint.setTextSize(11f * dp * Math.max(0.85f, scale));
+        // Top-right: Battery badge + SINGLE Menu button
+        hudTextPaint.setTextSize(12f * dp);
         hudBorderPaint.setStrokeWidth(1.1f * dp);
 
         String batLabel = isCharging ? (batteryPercent + "% ⚡") : (batteryPercent + "%");
         drawPill(canvas, batteryPillRect, batLabel, isCharging);
-        drawPill(canvas, soundBtnRect, muted ? "Muted" : "Sound", !muted);
-        drawPill(canvas, voiceBtnRect, voiceHelper.isEnabled() ? "Voice" : "Voice Off", voiceHelper.isEnabled());
-        drawPill(canvas, ambientBtnRect, ambientPlayer.getMode().label,
-                ambientPlayer.getMode() != AmbientSoundPlayer.AmbientMode.OFF);
-        drawPill(canvas, dimBtnRect, "Dim", nightDim);
-        drawPill(canvas, awakeBtnRect, keepAwake ? "Awake" : "AutoOff", keepAwake);
+        drawPill(canvas, menuBtnRect, menuOpen ? "✕ Close" : "☰ Menu", menuOpen);
     }
 
-    private void drawBuddySidePills(Canvas canvas, float dp) {
-        hudTextPaint.setTextSize(11f * dp);
-        drawPill(canvas, themeBtnRect, theme.label, false);
-        drawPill(canvas, hatBtnRect, accessory.label, accessory != BuddyAccessory.NONE);
-        drawPill(canvas, waterBtnRect, waterReminderOn ? "Water: On" : "Water: Off", waterReminderOn);
-        drawPill(canvas, quoteBtnRect, "Quote ✨", false);
-    }
+    private void drawMenuOverlay(Canvas canvas, int w, int h, float dp) {
+        canvas.drawRect(0, 0, w, h, menuBackdropPaint);
 
-    private void drawModeDock(Canvas canvas, int w, int h, float dp) {
-        float scale = Math.min(1f, w / (600f * dp));
-        hudTextPaint.setTextSize(11.5f * dp * Math.max(0.85f, scale));
+        // Card background + border
+        float radius = 20f * dp;
+        hudBgPaint.setColor(theme.bgColor);
+        hudBgPaint.setAlpha(246);
+        canvas.drawRoundRect(menuCardRect, radius, radius, hudBgPaint);
+
+        hudBorderPaint.setColor(theme.primaryColor);
+        hudBorderPaint.setAlpha(155);
+        hudBorderPaint.setStrokeWidth(1.5f * dp);
+        canvas.drawRoundRect(menuCardRect, radius, radius, hudBorderPaint);
+
+        float menuScale = Math.min(1f, Math.min(w / (560f * dp), h / (325f * dp)));
+        float mPad = 14f * dp * menuScale;
+        float textLeft = menuCardRect.left + mPad;
+
+        // Menu Header + Level/XP
+        int level = (xp / 100) + 1;
+        menuLabelPaint.setColor(TEXT_PRIMARY);
+        menuLabelPaint.setTextSize(15f * dp * menuScale);
+        canvas.drawText("Desk Buddy Menu  •  Lv." + level + " (" + xp + " XP)", textLeft, menuHeaderY, menuLabelPaint);
+
+        hudTextPaint.setTextSize(12f * dp * menuScale);
+        drawPill(canvas, menuCloseRect, "✕", false);
+
+        // Section labels
+        menuLabelPaint.setColor(TEXT_MUTED);
+        menuLabelPaint.setTextSize(10.5f * dp * menuScale);
+        canvas.drawText("MODE", textLeft, menuModeLabelY, menuLabelPaint);
+        canvas.drawText("STYLE & FUN", textLeft, menuStyleLabelY, menuLabelPaint);
+        canvas.drawText("AUDIO & DESK", textLeft, menuAudioLabelY, menuLabelPaint);
+
+        hudTextPaint.setTextSize(11.5f * dp * menuScale);
+        hudBorderPaint.setStrokeWidth(1.1f * dp);
+
+        // Modes row
         DeskMode[] modes = DeskMode.values();
         for (int i = 0; i < modes.length; i++) {
             drawPill(canvas, modeBtnRects[i], modes[i].label, deskMode == modes[i]);
         }
+
+        // Style & Fun row
+        drawPill(canvas, themeBtnRect, theme.label, false);
+        drawPill(canvas, hatBtnRect, accessory.label, accessory != BuddyAccessory.NONE);
+        drawPill(canvas, coolBtnRect, "Cool Shades", currentMood == BuddyMood.COOL);
+        drawPill(canvas, quoteBtnRect, "Quote ✨", false);
+
+        // Audio & Desk rows
+        drawPill(canvas, soundBtnRect, muted ? "Sound: Off" : "Sound: On", !muted);
+        drawPill(canvas, voiceBtnRect, voiceHelper.isEnabled() ? "Voice: On" : "Voice: Off", voiceHelper.isEnabled());
+        drawPill(canvas, ambientBtnRect, ambientPlayer.getMode().label,
+                ambientPlayer.getMode() != AmbientSoundPlayer.AmbientMode.OFF);
+
+        drawPill(canvas, waterBtnRect, waterReminderOn ? "Water: On" : "Water: Off", waterReminderOn);
+        drawPill(canvas, dimBtnRect, nightDim ? "Dim: On" : "Dim: Off", nightDim);
+        drawPill(canvas, awakeBtnRect, keepAwake ? "Awake: On" : "Awake: Off", keepAwake);
     }
 
     private void drawPill(Canvas canvas, RectF rect, String label, boolean active) {
         float radius = rect.height() * 0.5f;
         hudBgPaint.setColor(active ? theme.hudActiveBg : theme.hudBg);
-        hudBgPaint.setAlpha(active ? 235 : 205);
+        hudBgPaint.setAlpha(active ? 235 : 210);
         canvas.drawRoundRect(rect, radius, radius, hudBgPaint);
 
         hudBorderPaint.setColor(active ? theme.primaryColor : theme.hudBorder);
-        hudBorderPaint.setAlpha(active ? 210 : 220);
+        hudBorderPaint.setAlpha(active ? 215 : 220);
         canvas.drawRoundRect(rect, radius, radius, hudBorderPaint);
 
         hudTextPaint.setColor(active ? theme.brightColor : TEXT_PRIMARY);
@@ -1433,7 +1474,7 @@ public class BuddyFaceView extends View {
 
     private void drawStatusToast(Canvas canvas, int w, int h, float dp) {
         long now = SystemClock.uptimeMillis();
-        if (now >= statusExpiresAtMs || statusText.isEmpty()) {
+        if (menuOpen || now >= statusExpiresAtMs || statusText.isEmpty()) {
             return;
         }
         hudTextPaint.setTextSize(12.5f * dp);
@@ -1442,10 +1483,7 @@ public class BuddyFaceView extends View {
         float pillW = Math.min(w - 32f * dp, textW + 28f * dp);
         float pillH = 28f * dp;
         float cx = w * 0.5f;
-        float bottom = modeBtnRects[0].top - 10f * dp;
-        if (deskMode == DeskMode.BUDDY && themeBtnRect.top < modeBtnRects[0].top) {
-            bottom = themeBtnRect.top - 8f * dp;
-        }
+        float bottom = h - 14f * dp;
 
         tempRect.set(cx - pillW * 0.5f, bottom - pillH, cx + pillW * 0.5f, bottom);
         hudBgPaint.setColor(theme.hudBg);
@@ -1474,85 +1512,40 @@ public class BuddyFaceView extends View {
         }
     }
 
-    private boolean isOnAnyButton(float x, float y) {
-        if (batteryPillRect.contains(x, y) || soundBtnRect.contains(x, y)
-                || voiceBtnRect.contains(x, y) || ambientBtnRect.contains(x, y)
-                || dimBtnRect.contains(x, y) || awakeBtnRect.contains(x, y)) {
-            return true;
-        }
-        for (RectF r : modeBtnRects) {
-            if (r.contains(x, y)) return true;
-        }
-        if (deskMode == DeskMode.BUDDY) {
-            if (themeBtnRect.contains(x, y) || hatBtnRect.contains(x, y)
-                    || waterBtnRect.contains(x, y) || quoteBtnRect.contains(x, y)) {
-                return true;
-            }
-        } else if (deskMode == DeskMode.FOCUS) {
-            if (focus15Rect.contains(x, y) || focus25Rect.contains(x, y) || focus50Rect.contains(x, y)
-                    || focusStartRect.contains(x, y) || focusResetRect.contains(x, y)) {
-                return true;
-            }
+    private boolean isOnTopButton(float x, float y) {
+        return menuBtnRect.contains(x, y) || batteryPillRect.contains(x, y);
+    }
+
+    private boolean isOnModeControl(float x, float y) {
+        if (deskMode == DeskMode.FOCUS) {
+            return focus15Rect.contains(x, y) || focus25Rect.contains(x, y) || focus50Rect.contains(x, y)
+                    || focusStartRect.contains(x, y) || focusResetRect.contains(x, y);
         } else if (deskMode == DeskMode.LAMP) {
             for (RectF r : lampPresetRects) {
                 if (r.contains(x, y)) return true;
             }
-            if (lampDimmerRect.contains(x, y) || lampBrighterRect.contains(x, y)) return true;
+            return lampDimmerRect.contains(x, y) || lampBrighterRect.contains(x, y);
         } else if (deskMode == DeskMode.GAMES) {
-            if (rpsRockRect.contains(x, y) || rpsPaperRect.contains(x, y) || rpsScissorsRect.contains(x, y)
-                    || coinFlipRect.contains(x, y) || diceRollRect.contains(x, y)) {
-                return true;
-            }
+            return rpsRockRect.contains(x, y) || rpsPaperRect.contains(x, y) || rpsScissorsRect.contains(x, y)
+                    || coinFlipRect.contains(x, y) || diceRollRect.contains(x, y);
         }
         return false;
     }
 
-    private boolean handleButtonTap(float x, float y) {
-        // Top HUD
-        if (soundBtnRect.contains(x, y)) {
-            if (hostCallbacks != null) hostCallbacks.onToggleSound();
-            return true;
-        }
-        if (voiceBtnRect.contains(x, y)) {
-            boolean next = !voiceHelper.isEnabled();
-            voiceHelper.setEnabled(next);
-            if (hostCallbacks != null) hostCallbacks.onVoiceToggled(next);
+    private boolean handleMenuTap(float x, float y) {
+        if (menuCloseRect.contains(x, y) || menuBtnRect.contains(x, y) || !menuCardRect.contains(x, y)) {
+            menuOpen = false;
             soundEffects.playTapClick();
-            showStatus(next ? "Voice greetings ON" : "Voice greetings OFF", 2000L);
-            if (next) voiceHelper.speak("Voice on!");
-            return true;
-        }
-        if (ambientBtnRect.contains(x, y)) {
-            AmbientSoundPlayer.AmbientMode nextAmb = ambientPlayer.getMode().next();
-            ambientPlayer.setMode(nextAmb);
-            if (hostCallbacks != null) hostCallbacks.onAmbientModeChanged(nextAmb);
-            soundEffects.playTapClick();
-            showStatus("Ambient sound: " + nextAmb.label, 2200L);
-            return true;
-        }
-        if (dimBtnRect.contains(x, y)) {
-            nightDim = !nightDim;
-            if (hostCallbacks != null) hostCallbacks.onNightDimToggled(nightDim);
-            soundEffects.playTapClick();
-            showStatus(nightDim ? "Night dimmer ON" : "Night dimmer OFF", 1800L);
-            return true;
-        }
-        if (awakeBtnRect.contains(x, y)) {
-            if (hostCallbacks != null) hostCallbacks.onToggleKeepAwake();
-            soundEffects.playTapClick();
-            return true;
-        }
-        if (batteryPillRect.contains(x, y)) {
-            soundEffects.playTapClick();
-            showStatus(isCharging ? "Charging at " + batteryPercent + "% ⚡" : "Battery at " + batteryPercent + "%", 2200L);
+            invalidate();
             return true;
         }
 
-        // Bottom mode dock
+        // Modes (auto-close menu after switching mode)
         DeskMode[] modes = DeskMode.values();
         for (int i = 0; i < modes.length; i++) {
             if (modeBtnRects[i].contains(x, y)) {
                 deskMode = modes[i];
+                menuOpen = false;
                 soundEffects.playTapClick();
                 if (deskMode == DeskMode.FOCUS && focusRunning) {
                     currentMood = BuddyMood.FOCUSED;
@@ -1564,44 +1557,89 @@ public class BuddyFaceView extends View {
             }
         }
 
-        // Mode-specific controls
-        if (deskMode == DeskMode.BUDDY) {
-            if (themeBtnRect.contains(x, y)) {
-                theme = theme.next();
-                rebuildBgGlow(getWidth(), getHeight());
-                if (hostCallbacks != null) hostCallbacks.onThemeChanged(theme);
-                soundEffects.playThemeSwitch();
-                showStatus("Theme: " + theme.label, 2000L);
-                return true;
+        // Style & Fun
+        if (themeBtnRect.contains(x, y)) {
+            theme = theme.next();
+            rebuildBgGlow(getWidth(), getHeight());
+            if (hostCallbacks != null) hostCallbacks.onThemeChanged(theme);
+            soundEffects.playThemeSwitch();
+            showStatus("Theme: " + theme.label, 2000L);
+            invalidate();
+            return true;
+        }
+        if (hatBtnRect.contains(x, y)) {
+            accessory = accessory.next();
+            if (hostCallbacks != null) hostCallbacks.onAccessoryChanged(accessory);
+            soundEffects.playCuriousBoop();
+            showStatus("Accessory: " + accessory.label, 2000L);
+            invalidate();
+            return true;
+        }
+        if (coolBtnRect.contains(x, y)) {
+            toggleCoolMode();
+            return true;
+        }
+        if (quoteBtnRect.contains(x, y)) {
+            lastQuote = QuoteRepository.nextRandom(lastQuote);
+            menuOpen = false;
+            setMoodTemporary(BuddyMood.HAPPY, 3600L);
+            soundEffects.playHappyChirp();
+            showStatus(lastQuote, 5200L);
+            voiceHelper.speak(lastQuote);
+            return true;
+        }
+
+        // Audio & Desk
+        if (soundBtnRect.contains(x, y)) {
+            if (hostCallbacks != null) hostCallbacks.onToggleSound();
+            return true;
+        }
+        if (voiceBtnRect.contains(x, y)) {
+            boolean next = !voiceHelper.isEnabled();
+            voiceHelper.setEnabled(next);
+            if (hostCallbacks != null) hostCallbacks.onVoiceToggled(next);
+            soundEffects.playTapClick();
+            if (next) voiceHelper.speak("Voice on!");
+            invalidate();
+            return true;
+        }
+        if (ambientBtnRect.contains(x, y)) {
+            AmbientSoundPlayer.AmbientMode nextAmb = ambientPlayer.getMode().next();
+            ambientPlayer.setMode(nextAmb);
+            if (hostCallbacks != null) hostCallbacks.onAmbientModeChanged(nextAmb);
+            soundEffects.playTapClick();
+            invalidate();
+            return true;
+        }
+        if (waterBtnRect.contains(x, y)) {
+            waterReminderOn = !waterReminderOn;
+            if (waterReminderOn) {
+                nextWaterReminderMs = SystemClock.uptimeMillis() + WATER_INTERVAL_MS;
+                soundEffects.playWaterDrop();
+            } else {
+                soundEffects.playTapClick();
             }
-            if (hatBtnRect.contains(x, y)) {
-                accessory = accessory.next();
-                if (hostCallbacks != null) hostCallbacks.onAccessoryChanged(accessory);
-                soundEffects.playCuriousBoop();
-                showStatus("Accessory: " + accessory.label, 2000L);
-                return true;
-            }
-            if (waterBtnRect.contains(x, y)) {
-                waterReminderOn = !waterReminderOn;
-                if (waterReminderOn) {
-                    nextWaterReminderMs = SystemClock.uptimeMillis() + WATER_INTERVAL_MS;
-                    soundEffects.playWaterDrop();
-                } else {
-                    soundEffects.playTapClick();
-                }
-                if (hostCallbacks != null) hostCallbacks.onWaterReminderToggled(waterReminderOn);
-                showStatus(waterReminderOn ? "Water reminder every 30m ON 💧" : "Water reminder OFF", 2200L);
-                return true;
-            }
-            if (quoteBtnRect.contains(x, y)) {
-                lastQuote = QuoteRepository.nextRandom(lastQuote);
-                setMoodTemporary(BuddyMood.HAPPY, 3600L);
-                soundEffects.playHappyChirp();
-                showStatus(lastQuote, 5200L);
-                voiceHelper.speak(lastQuote);
-                return true;
-            }
-        } else if (deskMode == DeskMode.FOCUS) {
+            if (hostCallbacks != null) hostCallbacks.onWaterReminderToggled(waterReminderOn);
+            invalidate();
+            return true;
+        }
+        if (dimBtnRect.contains(x, y)) {
+            nightDim = !nightDim;
+            if (hostCallbacks != null) hostCallbacks.onNightDimToggled(nightDim);
+            soundEffects.playTapClick();
+            invalidate();
+            return true;
+        }
+        if (awakeBtnRect.contains(x, y)) {
+            if (hostCallbacks != null) hostCallbacks.onToggleKeepAwake();
+            soundEffects.playTapClick();
+            return true;
+        }
+        return true;
+    }
+
+    private boolean handleModeControlTap(float x, float y) {
+        if (deskMode == DeskMode.FOCUS) {
             if (focus15Rect.contains(x, y)) { setFocusPreset(15); return true; }
             if (focus25Rect.contains(x, y)) { setFocusPreset(25); return true; }
             if (focus50Rect.contains(x, y)) { setFocusPreset(50); return true; }
@@ -1745,7 +1783,7 @@ public class BuddyFaceView extends View {
                 downX = x;
                 downY = y;
                 draggedDuringTouch = false;
-                if (isOnAnyButton(x, y)) {
+                if (menuOpen || isOnTopButton(x, y) || isOnModeControl(x, y)) {
                     return true;
                 }
                 if (deskMode == DeskMode.BUDDY) {
@@ -1755,7 +1793,7 @@ public class BuddyFaceView extends View {
                 return true;
 
             case MotionEvent.ACTION_MOVE:
-                if (deskMode == DeskMode.BUDDY && fingerActive) {
+                if (!menuOpen && deskMode == DeskMode.BUDDY && fingerActive) {
                     updateLookTowardFinger(x, y);
                     if (Math.hypot(x - downX, y - downY) > touchSlop) {
                         draggedDuringTouch = true;
@@ -1766,11 +1804,25 @@ public class BuddyFaceView extends View {
 
             case MotionEvent.ACTION_UP:
                 fingerActive = false;
-                if (isOnAnyButton(x, y) && !draggedDuringTouch) {
-                    handleButtonTap(x, y);
+                if (menuOpen) {
+                    handleMenuTap(x, y);
                     return true;
                 }
                 if (!draggedDuringTouch) {
+                    if (menuBtnRect.contains(x, y)) {
+                        menuOpen = true;
+                        soundEffects.playTapClick();
+                        invalidate();
+                        return true;
+                    }
+                    if (batteryPillRect.contains(x, y)) {
+                        soundEffects.playTapClick();
+                        showStatus(isCharging ? "Charging at " + batteryPercent + "% ⚡" : "Battery at " + batteryPercent + "%", 2200L);
+                        return true;
+                    }
+                    if (handleModeControlTap(x, y)) {
+                        return true;
+                    }
                     if (deskMode == DeskMode.BUDDY) {
                         handleBuddyTapReaction(x, y);
                     } else if (deskMode == DeskMode.CLOCK && x > getWidth() * 0.55f) {
@@ -1792,7 +1844,7 @@ public class BuddyFaceView extends View {
         int h = getHeight();
         if (w > 0 && h > 0) {
             targetLookX = clamp((x - w * 0.5f) / (w * 0.35f), -1f, 1f);
-            targetLookY = clamp((y - h * 0.48f) / (h * 0.35f), -1f, 1f);
+            targetLookY = clamp((y - h * 0.50f) / (h * 0.35f), -1f, 1f);
         }
     }
 
@@ -1840,9 +1892,9 @@ public class BuddyFaceView extends View {
             return;
         }
 
-        float base = Math.min(w, h) * 0.92f;
+        float base = Math.min(w, h) * 0.96f;
         float centerX = w * 0.5f;
-        float eyeCenterY = h * 0.48f;
+        float eyeCenterY = h * 0.50f;
         float eyeSpacing = base * 0.37f;
         float eyeW = base * 0.27f;
         float eyeH = base * 0.34f;
@@ -1864,7 +1916,7 @@ public class BuddyFaceView extends View {
         } else if (y > eyeCenterY + eyeH * 0.58f) {
             addXp(2);
             setMoodTemporary(BuddyMood.GIGGLE, MOOD_RECOVER_MS);
-            showStatus("Hehe! Chin tickles!", 2200L);
+            showStatus("Hehe! Chin tickles!", 2300L);
             soundEffects.playGiggle();
         } else {
             setMoodTemporary(BuddyMood.CURIOUS, 2000L);
