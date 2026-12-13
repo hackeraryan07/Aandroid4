@@ -224,9 +224,10 @@ public class BuddyFaceView extends View {
     private boolean animating = false;
     private long lastFrameMs = 0L;
     private float elapsedSec = 0f;
+    private float lastDt = 0.016f;
 
     private DeskMode deskMode = DeskMode.BUDDY;
-    private FacePack facePack = FacePack.KAWAII_EMOJI;
+    private FacePack facePack = FacePack.BLOUB;
     private BuddyTheme theme = BuddyTheme.SKY_CYAN;
     private BuddyAccessory accessory = BuddyAccessory.CAT_EARS;
     private BuddyMood currentMood = BuddyMood.NEUTRAL;
@@ -686,6 +687,7 @@ public class BuddyFaceView extends View {
         long now = SystemClock.uptimeMillis();
         float dt = Math.min(0.05f, Math.max(0.001f, (now - lastFrameMs) / 1000f));
         lastFrameMs = now;
+        lastDt = dt;
         elapsedSec += dt;
 
         if (moodExpiresAtMs > 0L && now >= moodExpiresAtMs) {
@@ -1135,17 +1137,31 @@ public class BuddyFaceView extends View {
         canvas.rotate(curHeadTiltDeg, centerX, eyeCenterY);
 
         if (facePack != FacePack.VECTOR_BOT) {
-            float webSize = base * (facePack == FacePack.OTTO_BOT ? 0.90f : 0.80f);
             long animTimeMs = Math.max(0L, SystemClock.uptimeMillis() - moodStartedMs);
+            if (facePack == FacePack.BLOUB) {
+                canvas.restore();
+                webFaceRenderer.drawFacePack(
+                        canvas, facePack, currentMood, theme,
+                        centerX, eyeCenterY, base * 0.96f,
+                        lookX, lookY, blinking, blinkProgress,
+                        elapsedSec, lastDt, animTimeMs
+                );
+                if (currentMood == BuddyMood.LOVE && fullAccessories) {
+                    drawFloatingHearts(canvas, centerX, eyeCenterY - base * 0.16f, base, dp);
+                }
+                return;
+            }
+            float webSize = base * 0.90f;
             boolean drewWebFace = webFaceRenderer.drawFacePack(
                     canvas,
                     facePack,
                     currentMood,
-                    centerX + gazeShiftX * 0.30f,
-                    eyeCenterY + breathY + gazeShiftY * 0.25f,
+                    theme,
+                    centerX + gazeShiftX * 0.25f,
+                    eyeCenterY + breathY + gazeShiftY * 0.20f,
                     webSize,
-                    getMoodAccentColor(),
-                    animTimeMs
+                    lookX, lookY, blinking, blinkProgress,
+                    elapsedSec, lastDt, animTimeMs
             );
             if (drewWebFace) {
                 if (currentMood == BuddyMood.LOVE && fullAccessories) {
