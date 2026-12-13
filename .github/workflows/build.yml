@@ -28,7 +28,7 @@ jobs:
       - name: Decode DEBUG_KEY keystore
         run: echo "${{ secrets.DEBUG_KEY }}" | base64 -d > $GITHUB_WORKSPACE/debug.keystore
 
-      - name: Build Signed APK (minSdkVersion 14 - Android 4.0+)
+      - name: Build Signed APK (minSdkVersion 23 - Android 6.0+)
         env:
           KEYSTORE_PATH: ${{ github.workspace }}/debug.keystore
           KEYSTORE_PASS: android
