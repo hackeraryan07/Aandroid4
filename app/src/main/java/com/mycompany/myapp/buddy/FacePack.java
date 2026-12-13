@@ -1,13 +1,16 @@
 package com.mycompany.myapp.buddy;
 
 /**
- * Selectable animated face styles for Desk Buddy.
+ * Selectable animated face styles for Desk Buddy (switchable in Menu).
  */
 public enum FacePack {
-    NEKO_BOT("Face: NekoBot"),
-    BLOUB("Face: Bloub"),
+    VECTOR_BOT("Face: Vector"),
+    KAWAII_EMOJI("Face: Kawaii"),
+    CUTE_CAT("Face: Cat"),
     OTTO_BOT("Face: Otto"),
-    DASAI_MOCHI("Face: Mochi");
+    DASAI_MOCHI("Face: Mochi"),
+    BLOUB("Face: Bloub"),
+    NEKO_BOT("Face: NekoBot");
 
     public final String label;
 

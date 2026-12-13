@@ -228,7 +228,7 @@ public class BuddyFaceView extends View {
     private float lastDt = 0.016f;
 
     private DeskMode deskMode = DeskMode.BUDDY;
-    private FacePack facePack = FacePack.NEKO_BOT;
+    private FacePack facePack = FacePack.VECTOR_BOT;
     private BuddyTheme theme = BuddyTheme.SKY_CYAN;
     private BuddyAccessory accessory = BuddyAccessory.CAT_EARS;
     private BuddyMood currentMood = BuddyMood.NEUTRAL;
@@ -1160,7 +1160,7 @@ public class BuddyFaceView extends View {
             return;
         }
 
-        if (facePack != FacePack.NEKO_BOT) {
+        if (facePack != FacePack.VECTOR_BOT) {
             long animTimeMs = Math.max(0L, SystemClock.uptimeMillis() - moodStartedMs);
             if (facePack == FacePack.BLOUB) {
                 canvas.restore();
@@ -1990,7 +1990,7 @@ public class BuddyFaceView extends View {
         // Style & Fun row (5 pills)
         drawPill(canvas, facePackBtnRect, facePack.label, true);
         drawPill(canvas, themeBtnRect, theme.label, false);
-        drawPill(canvas, hatBtnRect, "Cool", currentMood == BuddyMood.COOL);
+        drawPill(canvas, hatBtnRect, accessory.label, accessory != BuddyAccessory.NONE);
         drawPill(canvas, sleepBtnRect, "Sleep", currentMood == BuddyMood.SLEEPY);
         drawPill(canvas, quoteBtnRect, "Quote ✨", false);
 
@@ -2264,7 +2264,9 @@ public class BuddyFaceView extends View {
             facePack = facePack.next();
             if (hostCallbacks != null) hostCallbacks.onFacePackChanged(facePack);
             soundEffects.playThemeSwitch();
-            showStatus("Switched to " + facePack.label, 2200L);
+            int idx = facePack.ordinal() + 1;
+            int total = FacePack.values().length;
+            showStatus(facePack.label + " (" + idx + "/" + total + ")", 2200L);
             invalidate();
             return true;
         }
@@ -2278,7 +2280,11 @@ public class BuddyFaceView extends View {
             return true;
         }
         if (hatBtnRect.contains(x, y)) {
-            toggleCoolMode();
+            accessory = accessory.next();
+            if (hostCallbacks != null) hostCallbacks.onAccessoryChanged(accessory);
+            soundEffects.playCuriousBoop();
+            showStatus("Hat (Vector): " + accessory.label, 2000L);
+            invalidate();
             return true;
         }
         if (sleepBtnRect.contains(x, y)) {

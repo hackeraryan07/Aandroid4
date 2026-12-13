@@ -11,6 +11,10 @@ import android.graphics.PorterDuff;
 import android.graphics.PorterDuffXfermode;
 import android.graphics.RectF;
 
+import com.airbnb.lottie.LottieComposition;
+import com.airbnb.lottie.LottieCompositionFactory;
+import com.airbnb.lottie.LottieDrawable;
+import com.airbnb.lottie.LottieResult;
 import com.mycompany.myapp.buddy.BuddyMood;
 import com.mycompany.myapp.buddy.BuddyTheme;
 import com.mycompany.myapp.buddy.FacePack;
@@ -20,10 +24,11 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * Renders animated non-emoji face packs:
- * - Bloub (3D sphere-projected blob companion with rainbow orbit ribbons)
- * - Otto Bot (21 crisp white-on-black robot eye GIFs tinted to theme)
- * - Dasai Mochi (iconic glowing widescreen animated GIFs)
+ * Unified renderer for all downloadable/animated face packs:
+ * - Google Noto Kawaii & Cat Lottie vectors
+ * - Otto Robot 21 GIFs
+ * - Dasai Mochi 10 GIFs
+ * - Bloub 3D sphere-projected blob
  */
 public class WebFaceRenderer {
 
@@ -32,13 +37,16 @@ public class WebFaceRenderer {
 
     private final Context appContext;
     private final BloubRenderer bloubRenderer = new BloubRenderer();
+    private final Map<String, LottieComposition> lottieCache = new HashMap<>();
     private final Map<String, Movie> movieCache = new HashMap<>();
+    private final LottieDrawable lottieDrawable = new LottieDrawable();
 
     private final Bitmap gifBufferBitmap;
     private final Canvas gifBufferCanvas;
     private final Paint gifPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
     private final RectF dstRect = new RectF();
 
+    private String lastLottieAsset = "";
     private int lastTintColor = 0;
 
     public WebFaceRenderer(Context context) {
@@ -57,17 +65,53 @@ public class WebFaceRenderer {
                     lookX, lookY, blinking, blinkProgress, elapsedSec, dt);
             return true;
         }
+        if (pack == FacePack.KAWAII_EMOJI || pack == FacePack.CUTE_CAT) {
+            String asset = (pack == FacePack.CUTE_CAT) ? mapCatLottie(mood) : mapKawaiiLottie(mood);
+            return drawLottieFace(canvas, asset, centerX, centerY, sizePx * 0.82f, moodTimeMs);
+        }
         if (pack == FacePack.OTTO_BOT) {
             return drawGif(canvas, mapOttoAsset(mood), centerX, centerY,
                     sizePx * 0.92f, sizePx * 0.92f, theme.primaryColor, moodTimeMs);
         }
         if (pack == FacePack.DASAI_MOCHI) {
-            float w = sizePx * 1.48f;
-            float h = sizePx * 0.94f;
             return drawGif(canvas, mapMochiAsset(mood), centerX, centerY,
-                    w, h, Color.WHITE, moodTimeMs);
+                    sizePx * 1.48f, sizePx * 0.94f, Color.WHITE, moodTimeMs);
         }
         return false;
+    }
+
+    private boolean drawLottieFace(Canvas canvas, String assetPath,
+                                   float centerX, float centerY, float sizePx, long timeMs) {
+        LottieComposition comp = getOrLoadLottie(assetPath);
+        if (comp == null) {
+            return false;
+        }
+        if (!assetPath.equals(lastLottieAsset)) {
+            lastLottieAsset = assetPath;
+            lottieDrawable.setComposition(comp);
+            lottieDrawable.setRepeatCount(LottieDrawable.INFINITE);
+        }
+
+        int intrinsicW = comp.getBounds().width();
+        int intrinsicH = comp.getBounds().height();
+        if (intrinsicW <= 0 || intrinsicH <= 0) {
+            return false;
+        }
+        lottieDrawable.setBounds(0, 0, intrinsicW, intrinsicH);
+
+        float durationMs = comp.getDuration();
+        if (durationMs > 0f) {
+            float progress = (timeMs % (long) durationMs) / durationMs;
+            lottieDrawable.setProgress(progress);
+        }
+
+        float scale = sizePx / Math.max(intrinsicW, intrinsicH);
+        canvas.save();
+        canvas.translate(centerX - (intrinsicW * scale) * 0.5f, centerY - (intrinsicH * scale) * 0.5f);
+        canvas.scale(scale, scale);
+        lottieDrawable.draw(canvas);
+        canvas.restore();
+        return true;
     }
 
     private boolean drawGif(Canvas canvas, String assetPath,
@@ -114,6 +158,23 @@ public class WebFaceRenderer {
         return true;
     }
 
+    private LottieComposition getOrLoadLottie(String assetPath) {
+        LottieComposition cached = lottieCache.get(assetPath);
+        if (cached != null) {
+            return cached;
+        }
+        try {
+            LottieResult<LottieComposition> res = LottieCompositionFactory.fromAssetSync(appContext, assetPath);
+            LottieComposition comp = res.getValue();
+            if (comp != null) {
+                lottieCache.put(assetPath, comp);
+            }
+            return comp;
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
     private Movie getOrLoadMovie(String assetPath) {
         Movie cached = movieCache.get(assetPath);
         if (cached != null) {
@@ -128,6 +189,76 @@ public class WebFaceRenderer {
             return movie;
         } catch (Throwable ignored) {
             return null;
+        }
+    }
+
+    private static String mapKawaiiLottie(BuddyMood mood) {
+        switch (mood) {
+            case LOVE:
+                return "faces/noto/1f970.json";
+            case HAPPY:
+                return "faces/noto/1f929.json";
+            case GIGGLE:
+            case CELEBRATE:
+                return "faces/noto/1f973.json";
+            case SILLY:
+                return "faces/noto/1f92a.json";
+            case WINK:
+                return "faces/noto/1f609.json";
+            case COOL:
+                return "faces/noto/1f60e.json";
+            case SLEEPY:
+                return "faces/noto/1f634.json";
+            case CURIOUS:
+                return "faces/noto/1f97a.json";
+            case CONFUSED:
+                return "faces/noto/1f914.json";
+            case SURPRISED:
+                return "faces/noto/1f632.json";
+            case ANNOYED:
+                return "faces/noto/1f621.json";
+            case SAD:
+                return "faces/noto/1f62d.json";
+            case FOCUSED:
+                return "faces/noto/1f913.json";
+            case CHARGING:
+                return "faces/noto/1f916.json";
+            case NEUTRAL:
+            default:
+                return "faces/noto/1f60a.json";
+        }
+    }
+
+    private static String mapCatLottie(BuddyMood mood) {
+        switch (mood) {
+            case LOVE:
+                return "faces/noto/1f63b.json";
+            case HAPPY:
+                return "faces/noto/1f638.json";
+            case GIGGLE:
+            case CELEBRATE:
+                return "faces/noto/1f639.json";
+            case WINK:
+            case SILLY:
+                return "faces/noto/1f63d.json";
+            case COOL:
+            case FOCUSED:
+                return "faces/noto/1f63c.json";
+            case SLEEPY:
+                return "faces/noto/1f634.json";
+            case ANNOYED:
+                return "faces/noto/1f63e.json";
+            case SAD:
+                return "faces/noto/1f63f.json";
+            case SURPRISED:
+            case CONFUSED:
+                return "faces/noto/1f640.json";
+            case CHARGING:
+                return "faces/noto/1f638.json";
+            case CURIOUS:
+            case NEUTRAL:
+            default:
+                return "faces/noto/1f63a.json";
         }
     }
 
@@ -202,6 +333,7 @@ public class WebFaceRenderer {
 
     public void release() {
         gifBufferBitmap.recycle();
+        lottieCache.clear();
         movieCache.clear();
     }
 }
