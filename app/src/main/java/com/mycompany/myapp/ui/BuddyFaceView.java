@@ -88,6 +88,7 @@ public class BuddyFaceView extends View {
     private final AmbientSoundPlayer ambientPlayer;
     private final VoiceHelper voiceHelper;
     private final WebFaceRenderer webFaceRenderer;
+    private final CuteBuddyRenderer cuteBuddyRenderer = new CuteBuddyRenderer();
     private final HostCallbacks hostCallbacks;
     private final GestureDetector gestureDetector;
     private final float touchSlop;
@@ -227,7 +228,7 @@ public class BuddyFaceView extends View {
     private float lastDt = 0.016f;
 
     private DeskMode deskMode = DeskMode.BUDDY;
-    private FacePack facePack = FacePack.BLOUB;
+    private FacePack facePack = FacePack.NEKO_BOT;
     private BuddyTheme theme = BuddyTheme.SKY_CYAN;
     private BuddyAccessory accessory = BuddyAccessory.CAT_EARS;
     private BuddyMood currentMood = BuddyMood.NEUTRAL;
@@ -689,6 +690,7 @@ public class BuddyFaceView extends View {
         lastFrameMs = now;
         lastDt = dt;
         elapsedSec += dt;
+        cuteBuddyRenderer.stepSpring(dt);
 
         if (moodExpiresAtMs > 0L && now >= moodExpiresAtMs) {
             moodExpiresAtMs = 0L;
@@ -1076,6 +1078,10 @@ public class BuddyFaceView extends View {
     }
 
     private void drawVisorFrame(Canvas canvas, int w, int h, float dp) {
+        if (facePack == FacePack.NEKO_BOT) {
+            cuteBuddyRenderer.drawCatVisorFrame(canvas, w, h, theme, currentMood, elapsedSec, dp);
+            return;
+        }
         framePaint.setColor(theme.primaryColor);
         framePaint.setAlpha(36);
         framePaint.setStrokeWidth(1.5f * dp);
@@ -1136,7 +1142,25 @@ public class BuddyFaceView extends View {
         canvas.save();
         canvas.rotate(curHeadTiltDeg, centerX, eyeCenterY);
 
-        if (facePack != FacePack.VECTOR_BOT) {
+        if (facePack == FacePack.NEKO_BOT) {
+            canvas.restore();
+            boolean musicPlaying = ambientPlayer.getMode() != AmbientSoundPlayer.AmbientMode.OFF;
+            cuteBuddyRenderer.draw(
+                    canvas, currentMood, theme,
+                    centerX, eyeCenterY, base,
+                    lookX, lookY, blinking, blinkProgress,
+                    elapsedSec, musicPlaying, dp
+            );
+            if (currentMood == BuddyMood.LOVE && fullAccessories) {
+                drawFloatingHearts(canvas, centerX, eyeCenterY - base * 0.16f, base, dp);
+            }
+            if (currentMood == BuddyMood.SLEEPY) {
+                drawFloatingZzz(canvas, centerX + base * 0.34f, eyeCenterY - base * 0.16f, base, dp);
+            }
+            return;
+        }
+
+        if (facePack != FacePack.NEKO_BOT) {
             long animTimeMs = Math.max(0L, SystemClock.uptimeMillis() - moodStartedMs);
             if (facePack == FacePack.BLOUB) {
                 canvas.restore();
@@ -1964,9 +1988,9 @@ public class BuddyFaceView extends View {
         }
 
         // Style & Fun row (5 pills)
-        drawPill(canvas, facePackBtnRect, facePack.label, facePack != FacePack.VECTOR_BOT);
+        drawPill(canvas, facePackBtnRect, facePack.label, true);
         drawPill(canvas, themeBtnRect, theme.label, false);
-        drawPill(canvas, hatBtnRect, accessory.label, accessory != BuddyAccessory.NONE);
+        drawPill(canvas, hatBtnRect, "Cool", currentMood == BuddyMood.COOL);
         drawPill(canvas, sleepBtnRect, "Sleep", currentMood == BuddyMood.SLEEPY);
         drawPill(canvas, quoteBtnRect, "Quote ✨", false);
 
@@ -2254,11 +2278,7 @@ public class BuddyFaceView extends View {
             return true;
         }
         if (hatBtnRect.contains(x, y)) {
-            accessory = accessory.next();
-            if (hostCallbacks != null) hostCallbacks.onAccessoryChanged(accessory);
-            soundEffects.playCuriousBoop();
-            showStatus("Hat (Vector face): " + accessory.label, 2000L);
-            invalidate();
+            toggleCoolMode();
             return true;
         }
         if (sleepBtnRect.contains(x, y)) {
@@ -2716,6 +2736,7 @@ public class BuddyFaceView extends View {
     private void setMoodTemporary(BuddyMood mood, long durationMs) {
         if (this.currentMood != mood) {
             this.moodStartedMs = SystemClock.uptimeMillis();
+            cuteBuddyRenderer.triggerBounce(2.2f);
         }
         this.currentMood = mood;
         this.moodExpiresAtMs = SystemClock.uptimeMillis() + durationMs;
