@@ -1,7 +1,8 @@
 package com.mycompany.myapp.buddy;
 
 /**
- * Represents all emotional states and visual expressions of Desk Buddy.
+ * Represents all emotional states and visual expressions of Desk Buddy,
+ * combining FluxGarage RoboEyes morphing with Kawaii-style micro-expressions.
  */
 public enum BuddyMood {
     NEUTRAL,
@@ -10,6 +11,11 @@ public enum BuddyMood {
     ANNOYED,
     GIGGLE,
     CURIOUS,
+    WINK,
+    SILLY,
+    SURPRISED,
+    CONFUSED,
+    SAD,
     SLEEPY,
     CHARGING,
     COOL,

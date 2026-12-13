@@ -227,6 +227,21 @@ public class BuddyFaceView extends View {
     private float targetLookX = 0f;
     private float targetLookY = 0f;
     private long nextLookSwitchMs = 0L;
+    private long nextAutoLifeMs = 0L;
+    private int tapCycleIndex = 0;
+
+    // RoboEyes-inspired smooth morphing interpolation states
+    private float curEyeScaleLX = 1f;
+    private float curEyeScaleLY = 1f;
+    private float curEyeScaleRX = 1f;
+    private float curEyeScaleRY = 1f;
+    private float curHappyBottom = 0f;
+    private float curTiredTop = 0f;
+    private float curAngryTilt = 0f;
+    private float curSadTilt = 0f;
+    private float curHeadTiltDeg = 0f;
+    private float curLeftOpen = 1f;
+    private float curRightOpen = 1f;
 
     private float blinkProgress = 0f;
     private boolean blinking = false;
@@ -303,6 +318,7 @@ public class BuddyFaceView extends View {
         initHearts();
         scheduleNextBlink(SystemClock.uptimeMillis());
         scheduleNextLook(SystemClock.uptimeMillis());
+        scheduleNextAutoLife(SystemClock.uptimeMillis());
 
         this.gestureDetector = new GestureDetector(context, new GestureDetector.SimpleOnGestureListener() {
             @Override
@@ -661,6 +677,124 @@ public class BuddyFaceView extends View {
             lastFocusTickMs = now;
         }
 
+        // Autonomous lifelike idle micro-expressions (like Eilik / Mochi / Kawaii Face)
+        if (deskMode == DeskMode.BUDDY && !menuOpen && !otaCardOpen && !fingerActive
+                && currentMood == BuddyMood.NEUTRAL && now >= nextAutoLifeMs) {
+            scheduleNextAutoLife(now);
+            int roll = random.nextInt(4);
+            if (roll == 0) {
+                setMoodTemporary(BuddyMood.WINK, 1800L);
+            } else if (roll == 1) {
+                setMoodTemporary(BuddyMood.CURIOUS, 2400L);
+                targetLookX = random.nextBoolean() ? -0.78f : 0.78f;
+                targetLookY = -0.15f;
+            } else if (roll == 2) {
+                setMoodTemporary(BuddyMood.SILLY, 2000L);
+            } else {
+                setMoodTemporary(BuddyMood.HAPPY, 2200L);
+            }
+        }
+
+        // RoboEyes-style smooth morphing & 3D perspective gaze interpolation
+        float targetScaleLX = 1f;
+        float targetScaleLY = 1f;
+        float targetScaleRX = 1f;
+        float targetScaleRY = 1f;
+        float targetHappyBottom = 0f;
+        float targetTiredTop = 0f;
+        float targetAngryTilt = 0f;
+        float targetSadTilt = 0f;
+        float targetHeadTilt = 0f;
+        float targetLeftOpen = 1f;
+        float targetRightOpen = 1f;
+
+        // 3D perspective head-turn illusion when looking left or right
+        if (lookX < -0.25f) {
+            float p = Math.min(1f, (-lookX - 0.25f) / 0.75f);
+            targetScaleLX += 0.14f * p;
+            targetScaleLY += 0.14f * p;
+            targetScaleRX -= 0.08f * p;
+            targetScaleRY -= 0.08f * p;
+            targetHeadTilt = -3.2f * p;
+        } else if (lookX > 0.25f) {
+            float p = Math.min(1f, (lookX - 0.25f) / 0.75f);
+            targetScaleRX += 0.14f * p;
+            targetScaleRY += 0.14f * p;
+            targetScaleLX -= 0.08f * p;
+            targetScaleLY -= 0.08f * p;
+            targetHeadTilt = 3.2f * p;
+        }
+
+        switch (currentMood) {
+            case HAPPY:
+                targetHappyBottom = 0.52f;
+                break;
+            case CURIOUS:
+                targetScaleLX *= 1.12f;
+                targetScaleLY *= 1.14f;
+                targetScaleRX *= 0.92f;
+                targetScaleRY *= 0.92f;
+                targetHeadTilt = (lookX >= 0f ? 5.5f : -5.5f);
+                break;
+            case CONFUSED:
+                targetScaleLX *= 1.16f;
+                targetScaleLY *= 1.16f;
+                targetScaleRX *= 0.78f;
+                targetScaleRY *= 0.78f;
+                targetHeadTilt = (float) Math.sin(elapsedSec * 3.5f) * 5.0f;
+                break;
+            case SURPRISED:
+                targetScaleLX = 1.24f;
+                targetScaleLY = 1.26f;
+                targetScaleRX = 1.24f;
+                targetScaleRY = 1.26f;
+                break;
+            case ANNOYED:
+                targetAngryTilt = 1.0f;
+                targetScaleLY *= 0.72f;
+                targetScaleRY *= 0.72f;
+                break;
+            case SAD:
+                targetSadTilt = 1.0f;
+                targetTiredTop = 0.35f;
+                targetHeadTilt = -3.5f;
+                break;
+            case SLEEPY:
+                targetTiredTop = 0.72f;
+                targetLeftOpen = 0.22f;
+                targetRightOpen = 0.22f;
+                targetHeadTilt = (float) Math.sin(elapsedSec * 1.1f) * 3.0f;
+                break;
+            case WINK:
+                targetLeftOpen = 0.14f;
+                targetHappyBottom = 0.28f;
+                targetHeadTilt = -4.0f;
+                break;
+            case SILLY:
+                targetHappyBottom = 0.45f;
+                targetHeadTilt = (float) Math.sin(elapsedSec * 6f) * 4.0f;
+                break;
+            case FOCUSED:
+                targetScaleLY *= 0.82f;
+                targetScaleRY *= 0.82f;
+                break;
+            default:
+                break;
+        }
+
+        float morphRate = Math.min(1f, dt * 10.5f);
+        curEyeScaleLX += (targetScaleLX - curEyeScaleLX) * morphRate;
+        curEyeScaleLY += (targetScaleLY - curEyeScaleLY) * morphRate;
+        curEyeScaleRX += (targetScaleRX - curEyeScaleRX) * morphRate;
+        curEyeScaleRY += (targetScaleRY - curEyeScaleRY) * morphRate;
+        curHappyBottom += (targetHappyBottom - curHappyBottom) * morphRate;
+        curTiredTop += (targetTiredTop - curTiredTop) * morphRate;
+        curAngryTilt += (targetAngryTilt - curAngryTilt) * morphRate;
+        curSadTilt += (targetSadTilt - curSadTilt) * morphRate;
+        curHeadTiltDeg += (targetHeadTilt - curHeadTiltDeg) * morphRate;
+        curLeftOpen += (targetLeftOpen - curLeftOpen) * morphRate;
+        curRightOpen += (targetRightOpen - curRightOpen) * morphRate;
+
         float lerpRate = Math.min(1f, dt * 8.5f);
         lookX += (targetLookX - lookX) * lerpRate;
         lookY += (targetLookY - lookY) * lerpRate;
@@ -729,6 +863,10 @@ public class BuddyFaceView extends View {
 
     private void scheduleNextLook(long now) {
         nextLookSwitchMs = now + 1700L + random.nextInt(2400);
+    }
+
+    private void scheduleNextAutoLife(long now) {
+        nextAutoLifeMs = now + 7500L + random.nextInt(6500);
     }
 
     @Override
@@ -859,16 +997,20 @@ public class BuddyFaceView extends View {
         float rightEyeX = centerX + eyeSpacing + gazeShiftX;
         float eyesY = eyeCenterY + breathY + gazeShiftY;
 
+        canvas.save();
+        canvas.rotate(curHeadTiltDeg, centerX, eyeCenterY);
+
         if (fullAccessories) {
             drawAccessory(canvas, centerX + gazeShiftX * 0.25f, eyesY, eyeSpacing, eyeW, eyeH, base, dp);
         }
 
         if (currentMood == BuddyMood.LOVE || currentMood == BuddyMood.HAPPY
-                || currentMood == BuddyMood.GIGGLE || currentMood == BuddyMood.CELEBRATE) {
+                || currentMood == BuddyMood.GIGGLE || currentMood == BuddyMood.CELEBRATE
+                || currentMood == BuddyMood.WINK || currentMood == BuddyMood.SILLY) {
             float blushY = eyesY + eyeH * 0.56f;
             float blushOffset = eyeSpacing + eyeW * 0.35f;
             blushPaint.setColor(theme.blushColor);
-            blushPaint.setAlpha(currentMood == BuddyMood.LOVE ? 135 : 85);
+            blushPaint.setAlpha(currentMood == BuddyMood.LOVE ? 140 : 90);
             drawBlushOval(canvas, centerX - blushOffset, blushY, eyeW * 0.30f, eyeH * 0.12f, dp);
             drawBlushOval(canvas, centerX + blushOffset, blushY, eyeW * 0.30f, eyeH * 0.12f, dp);
         }
@@ -878,7 +1020,7 @@ public class BuddyFaceView extends View {
         }
 
         if (currentMood != BuddyMood.COOL && currentMood != BuddyMood.ANNOYED) {
-            drawEyebrows(canvas, leftEyeX, rightEyeX, eyesY - eyeH * 0.66f, eyeW, dp);
+            drawEyebrows(canvas, leftEyeX, rightEyeX, eyesY - eyeH * 0.68f, eyeW, dp);
         }
 
         int accent = getMoodAccentColor();
@@ -889,16 +1031,16 @@ public class BuddyFaceView extends View {
                 drawHeartEye(canvas, rightEyeX, eyesY, eyeW * 0.56f * heartScale, dp);
                 break;
 
-            case HAPPY:
             case GIGGLE:
             case CELEBRATE:
                 drawHappyArchEye(canvas, leftEyeX, eyesY, eyeW, eyeH, accent, dp);
                 drawHappyArchEye(canvas, rightEyeX, eyesY, eyeW, eyeH, accent, dp);
                 break;
 
-            case ANNOYED:
-                drawAnnoyedEye(canvas, leftEyeX, eyesY, eyeW, eyeH, true, dp);
-                drawAnnoyedEye(canvas, rightEyeX, eyesY, eyeW, eyeH, false, dp);
+            case WINK:
+                drawHappyArchEye(canvas, leftEyeX, eyesY, eyeW, eyeH, accent, dp);
+                drawRoboEye(canvas, rightEyeX, eyesY, eyeW * curEyeScaleRX, eyeH * curEyeScaleRY,
+                        theme.primaryColor, 1f, false, dp);
                 break;
 
             case SLEEPY:
@@ -913,27 +1055,52 @@ public class BuddyFaceView extends View {
 
             case FOCUSED:
                 drawFocusedEyes(canvas, leftEyeX, rightEyeX, eyesY, eyeW, eyeH, dp);
+                drawSweatDrop(canvas, rightEyeX + eyeW * 0.68f, eyesY - eyeH * 0.35f, base * 0.07f, dp);
                 break;
 
             case CHARGING:
-                drawCuteSquircleEye(canvas, leftEyeX, eyesY, eyeW, eyeH, MINT_CHARGE, 1f, dp);
-                drawCuteSquircleEye(canvas, rightEyeX, eyesY, eyeW, eyeH, MINT_CHARGE, 1f, dp);
+                drawRoboEye(canvas, leftEyeX, eyesY, eyeW * curEyeScaleLX, eyeH * curEyeScaleLY, MINT_CHARGE, 1f, false, dp);
+                drawRoboEye(canvas, rightEyeX, eyesY, eyeW * curEyeScaleRX, eyeH * curEyeScaleRY, MINT_CHARGE, 1f, false, dp);
                 drawLightningBadge(canvas, centerX, eyesY - eyeH * 0.78f, base * 0.08f);
                 break;
 
-            case CURIOUS:
-                drawCuteSquircleEye(canvas, leftEyeX, eyesY, eyeW * 1.08f, eyeH * 1.10f, theme.primaryColor, 1f, dp);
-                drawCuteSquircleEye(canvas, rightEyeX, eyesY, eyeW * 0.94f, eyeH * 0.94f, theme.primaryColor, 1f, dp);
+            case SAD:
+                drawRoboEye(canvas, leftEyeX, eyesY, eyeW * curEyeScaleLX, eyeH * curEyeScaleLY, theme.primaryColor, curLeftOpen, false, dp);
+                drawRoboEye(canvas, rightEyeX, eyesY, eyeW * curEyeScaleRX, eyeH * curEyeScaleRY, theme.primaryColor, curRightOpen, false, dp);
+                drawTearDrop(canvas, leftEyeX - eyeW * 0.32f, eyesY + eyeH * 0.42f, base * 0.065f, dp);
                 break;
 
+            case CONFUSED:
+                drawRoboEye(canvas, leftEyeX, eyesY, eyeW * curEyeScaleLX, eyeH * curEyeScaleLY, theme.primaryColor, curLeftOpen, false, dp);
+                drawRoboEye(canvas, rightEyeX, eyesY, eyeW * curEyeScaleRX, eyeH * curEyeScaleRY, theme.primaryColor, curRightOpen, false, dp);
+                sleepZPaint.setColor(theme.brightColor);
+                sleepZPaint.setAlpha(210);
+                sleepZPaint.setTextSize(22f * dp);
+                canvas.drawText("?", rightEyeX + eyeW * 0.62f, eyesY - eyeH * 0.48f + (float) Math.sin(elapsedSec * 5f) * 4f * dp, sleepZPaint);
+                break;
+
+            case SURPRISED:
+                drawRoboEye(canvas, leftEyeX, eyesY, eyeW * curEyeScaleLX, eyeH * curEyeScaleLY, theme.primaryColor, 1f, true, dp);
+                drawRoboEye(canvas, rightEyeX, eyesY, eyeW * curEyeScaleRX, eyeH * curEyeScaleRY, theme.primaryColor, 1f, true, dp);
+                break;
+
+            case ANNOYED:
+            case HAPPY:
+            case SILLY:
+            case CURIOUS:
             case NEUTRAL:
             default:
-                drawCuteSquircleEye(canvas, leftEyeX, eyesY, eyeW, eyeH, theme.primaryColor, 1f, dp);
-                drawCuteSquircleEye(canvas, rightEyeX, eyesY, eyeW, eyeH, theme.primaryColor, 1f, dp);
+                drawRoboEye(canvas, leftEyeX, eyesY, eyeW * curEyeScaleLX, eyeH * curEyeScaleLY,
+                        theme.primaryColor, curLeftOpen, false, dp);
+                drawRoboEye(canvas, rightEyeX, eyesY, eyeW * curEyeScaleRX, eyeH * curEyeScaleRY,
+                        theme.primaryColor, curRightOpen, false, dp);
+                drawEyelidMasks(canvas, leftEyeX, eyesY, eyeW * curEyeScaleLX, eyeH * curEyeScaleLY, true, dp);
+                drawEyelidMasks(canvas, rightEyeX, eyesY, eyeW * curEyeScaleRX, eyeH * curEyeScaleRY, false, dp);
                 break;
         }
 
         drawMouth(canvas, centerX + gazeShiftX * 0.35f, eyeCenterY + eyeH * 0.78f + breathY, base, dp);
+        canvas.restore();
     }
 
     private void drawAccessory(Canvas canvas, float cx, float eyesY, float eyeSpacing,
@@ -1091,8 +1258,8 @@ public class BuddyFaceView extends View {
         }
     }
 
-    private void drawCuteSquircleEye(Canvas canvas, float cx, float cy, float eyeW, float eyeH,
-                                     int color, float scaleOpen, float dp) {
+    private void drawRoboEye(Canvas canvas, float cx, float cy, float eyeW, float eyeH,
+                             int color, float scaleOpen, boolean surprisedTinyPupil, float dp) {
         float openFactor = scaleOpen;
         if (blinking) {
             openFactor *= Math.max(0.06f, Math.abs(1f - blinkProgress));
@@ -1119,7 +1286,7 @@ public class BuddyFaceView extends View {
 
         if (openFactor > 0.45f) {
             highlightPaint.setAlpha(225);
-            float dotR = eyeW * 0.135f;
+            float dotR = surprisedTinyPupil ? eyeW * 0.085f : eyeW * 0.135f;
             canvas.drawCircle(cx - eyeW * 0.18f + lookX * 4f * dp,
                     cy - curH * 0.21f + lookY * 3f * dp, dotR, highlightPaint);
             highlightPaint.setAlpha(165);
@@ -1128,10 +1295,97 @@ public class BuddyFaceView extends View {
         }
     }
 
+    /**
+     * RoboEyes-style smooth negative-space eyelid overlays that morph glowing eyes
+     * seamlessly into happy crescents, angry squints, or tired/sad droops.
+     */
+    private void drawEyelidMasks(Canvas canvas, float cx, float cy, float eyeW, float eyeH,
+                                 boolean isLeft, float dp) {
+        if (curHappyBottom > 0.03f) {
+            eyePaint.setColor(theme.bgColor);
+            eyePaint.setAlpha(255);
+            float lift = eyeH * (1f - curHappyBottom * 0.78f);
+            tempRect.set(cx - eyeW * 0.62f, cy + lift - eyeH * 0.42f,
+                    cx + eyeW * 0.62f, cy + lift + eyeH * 0.65f);
+            canvas.drawRoundRect(tempRect, eyeW * 0.46f, eyeH * 0.46f, eyePaint);
+        }
+
+        if (curAngryTilt > 0.03f) {
+            eyePaint.setColor(theme.bgColor);
+            eyePaint.setAlpha(255);
+            float drop = eyeH * 0.44f * curAngryTilt;
+            tempPath.reset();
+            if (isLeft) {
+                tempPath.moveTo(cx - eyeW * 0.58f, cy - eyeH * 0.56f);
+                tempPath.lineTo(cx + eyeW * 0.58f, cy - eyeH * 0.56f);
+                tempPath.lineTo(cx + eyeW * 0.58f, cy - eyeH * 0.50f + drop);
+                tempPath.lineTo(cx - eyeW * 0.58f, cy - eyeH * 0.52f + drop * 0.15f);
+            } else {
+                tempPath.moveTo(cx - eyeW * 0.58f, cy - eyeH * 0.56f);
+                tempPath.lineTo(cx + eyeW * 0.58f, cy - eyeH * 0.56f);
+                tempPath.lineTo(cx + eyeW * 0.58f, cy - eyeH * 0.52f + drop * 0.15f);
+                tempPath.lineTo(cx - eyeW * 0.58f, cy - eyeH * 0.50f + drop);
+            }
+            tempPath.close();
+            canvas.drawPath(tempPath, eyePaint);
+        }
+
+        if (curSadTilt > 0.03f || curTiredTop > 0.03f) {
+            eyePaint.setColor(theme.bgColor);
+            eyePaint.setAlpha(255);
+            float topDrop = eyeH * 0.48f * Math.max(curTiredTop, curSadTilt * 0.75f);
+            tempPath.reset();
+            tempPath.moveTo(cx - eyeW * 0.58f, cy - eyeH * 0.58f);
+            tempPath.lineTo(cx + eyeW * 0.58f, cy - eyeH * 0.58f);
+            if (curSadTilt > 0.03f) {
+                if (isLeft) {
+                    tempPath.lineTo(cx + eyeW * 0.58f, cy - eyeH * 0.52f + topDrop * 0.2f);
+                    tempPath.lineTo(cx - eyeW * 0.58f, cy - eyeH * 0.48f + topDrop);
+                } else {
+                    tempPath.lineTo(cx + eyeW * 0.58f, cy - eyeH * 0.48f + topDrop);
+                    tempPath.lineTo(cx - eyeW * 0.58f, cy - eyeH * 0.52f + topDrop * 0.2f);
+                }
+            } else {
+                tempPath.lineTo(cx + eyeW * 0.58f, cy - eyeH * 0.50f + topDrop);
+                tempPath.lineTo(cx - eyeW * 0.58f, cy - eyeH * 0.50f + topDrop);
+            }
+            tempPath.close();
+            canvas.drawPath(tempPath, eyePaint);
+        }
+    }
+
+    private void drawSweatDrop(Canvas canvas, float x, float y, float size, float dp) {
+        float slide = (elapsedSec * 0.9f) % 1.0f;
+        float dy = y + slide * 18f * dp;
+        int alpha = (int) (Math.sin(slide * Math.PI) * 215);
+        eyePaint.setColor(theme.brightColor);
+        eyePaint.setAlpha(Math.max(0, alpha));
+        tempPath.reset();
+        tempPath.moveTo(x, dy - size);
+        tempPath.quadTo(x + size * 0.8f, dy + size * 0.35f, x, dy + size * 0.85f);
+        tempPath.quadTo(x - size * 0.8f, dy + size * 0.35f, x, dy - size);
+        tempPath.close();
+        canvas.drawPath(tempPath, eyePaint);
+    }
+
+    private void drawTearDrop(Canvas canvas, float x, float y, float size, float dp) {
+        float fall = (elapsedSec * 0.75f) % 1.0f;
+        float dy = y + fall * 24f * dp;
+        int alpha = (int) (Math.sin(fall * Math.PI) * 225);
+        eyePaint.setColor(theme.brightColor);
+        eyePaint.setAlpha(Math.max(0, alpha));
+        tempPath.reset();
+        tempPath.moveTo(x, dy - size);
+        tempPath.quadTo(x + size * 0.75f, dy + size * 0.3f, x, dy + size * 0.8f);
+        tempPath.quadTo(x - size * 0.75f, dy + size * 0.3f, x, dy - size);
+        tempPath.close();
+        canvas.drawPath(tempPath, eyePaint);
+    }
+
     private void drawFocusedEyes(Canvas canvas, float lx, float rx, float eyesY,
                                  float eyeW, float eyeH, float dp) {
-        drawCuteSquircleEye(canvas, lx, eyesY, eyeW * 0.92f, eyeH * 0.78f, theme.primaryColor, 1f, dp);
-        drawCuteSquircleEye(canvas, rx, eyesY, eyeW * 0.92f, eyeH * 0.78f, theme.primaryColor, 1f, dp);
+        drawRoboEye(canvas, lx, eyesY, eyeW * 0.92f, eyeH * 0.78f, theme.primaryColor, 1f, false, dp);
+        drawRoboEye(canvas, rx, eyesY, eyeW * 0.92f, eyeH * 0.78f, theme.primaryColor, 1f, false, dp);
 
         coolRimPaint.setColor(GOLD_CROWN);
         coolRimPaint.setStrokeWidth(4f * dp);
@@ -1277,10 +1531,24 @@ public class BuddyFaceView extends View {
 
             case LOVE:
             case HAPPY:
+            case WINK:
                 tempRect.set(cx - mouthW * 0.50f, cy - mouthH * 0.32f, cx, cy + mouthH * 0.46f);
                 canvas.drawArc(tempRect, 15f, 155f, false, mouthPaint);
                 tempRect.set(cx, cy - mouthH * 0.32f, cx + mouthW * 0.50f, cy + mouthH * 0.46f);
                 canvas.drawArc(tempRect, 10f, 155f, false, mouthPaint);
+                break;
+
+            case SILLY:
+                tempRect.set(cx - mouthW * 0.50f, cy - mouthH * 0.32f, cx, cy + mouthH * 0.46f);
+                canvas.drawArc(tempRect, 15f, 155f, false, mouthPaint);
+                tempRect.set(cx, cy - mouthH * 0.32f, cx + mouthW * 0.50f, cy + mouthH * 0.46f);
+                canvas.drawArc(tempRect, 10f, 155f, false, mouthPaint);
+                float wag = (float) Math.sin(elapsedSec * 12f) * 3f * dp;
+                eyePaint.setColor(theme.blushColor);
+                eyePaint.setAlpha(235);
+                tempRect.set(cx - mouthW * 0.16f + wag, cy + mouthH * 0.25f,
+                        cx + mouthW * 0.16f + wag, cy + mouthH * 1.15f);
+                canvas.drawRoundRect(tempRect, mouthW * 0.16f, mouthW * 0.16f, eyePaint);
                 break;
 
             case ANNOYED:
@@ -1288,8 +1556,23 @@ public class BuddyFaceView extends View {
                         cx + mouthW * 0.42f, cy + mouthH * 0.08f, mouthPaint);
                 break;
 
+            case SAD:
+                tempRect.set(cx - mouthW * 0.42f, cy + mouthH * 0.15f, cx + mouthW * 0.42f, cy + mouthH * 0.78f);
+                canvas.drawArc(tempRect, 200f, 140f, false, mouthPaint);
+                break;
+
+            case CONFUSED:
+                tempPath.reset();
+                tempPath.moveTo(cx - mouthW * 0.38f, cy + mouthH * 0.22f);
+                tempPath.quadTo(cx - mouthW * 0.15f, cy, cx, cy + mouthH * 0.22f);
+                tempPath.quadTo(cx + mouthW * 0.15f, cy + mouthH * 0.44f, cx + mouthW * 0.38f, cy + mouthH * 0.22f);
+                canvas.drawPath(tempPath, mouthPaint);
+                break;
+
             case CURIOUS:
-                canvas.drawCircle(cx, cy + mouthH * 0.25f, mouthW * 0.16f, mouthPaint);
+            case SURPRISED:
+                float pop = currentMood == BuddyMood.SURPRISED ? 0.24f : 0.16f;
+                canvas.drawCircle(cx, cy + mouthH * 0.25f, mouthW * pop, mouthPaint);
                 break;
 
             case SLEEPY:
@@ -2182,9 +2465,29 @@ public class BuddyFaceView extends View {
             showStatus("Hehe! Chin tickles!", 2300L);
             soundEffects.playGiggle();
         } else {
-            setMoodTemporary(BuddyMood.CURIOUS, 2000L);
-            showStatus("Boop! What's up?", 2000L);
-            soundEffects.playCuriousBoop();
+            int step = tapCycleIndex % 5;
+            tapCycleIndex++;
+            if (step == 0) {
+                setMoodTemporary(BuddyMood.WINK, 2100L);
+                showStatus("Wink! 😉", 1800L);
+                soundEffects.playWinkChime();
+            } else if (step == 1) {
+                setMoodTemporary(BuddyMood.SILLY, 2200L);
+                showStatus("Blep! :P", 1800L);
+                soundEffects.playSillyBlep();
+            } else if (step == 2) {
+                setMoodTemporary(BuddyMood.SURPRISED, 2000L);
+                showStatus("Whoa! Surprised me!", 1800L);
+                soundEffects.playSurprisedGasps();
+            } else if (step == 3) {
+                setMoodTemporary(BuddyMood.CONFUSED, 2300L);
+                showStatus("Hmm? Curious...", 1900L);
+                soundEffects.playCuriousBoop();
+            } else {
+                setMoodTemporary(BuddyMood.HAPPY, 2300L);
+                showStatus("Happy Buddy!", 1900L);
+                soundEffects.playHappyChirp();
+            }
         }
     }
 

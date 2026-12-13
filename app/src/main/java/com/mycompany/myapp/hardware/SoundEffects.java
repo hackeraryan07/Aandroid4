@@ -69,6 +69,26 @@ public class SoundEffects {
         });
     }
 
+    public void playWinkChime() {
+        playSequence(new ToneSegment[]{
+                new ToneSegment(784f, 1046f, 65, 0.19f),
+                new ToneSegment(1046f, 1318f, 85, 0.21f)
+        });
+    }
+
+    public void playSurprisedGasps() {
+        playSequence(new ToneSegment[]{
+                new ToneSegment(420f, 1280f, 120, 0.22f)
+        });
+    }
+
+    public void playSillyBlep() {
+        playSequence(new ToneSegment[]{
+                new ToneSegment(640f, 520f, 60, 0.19f),
+                new ToneSegment(520f, 920f, 95, 0.21f)
+        });
+    }
+
     public void playChargingPowerUp() {
         playSequence(new ToneSegment[]{
                 new ToneSegment(440f, 440f, 65, 0.20f),
