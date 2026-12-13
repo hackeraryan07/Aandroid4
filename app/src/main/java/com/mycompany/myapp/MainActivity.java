@@ -8,6 +8,8 @@ import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.os.BatteryManager;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.View;
 import android.view.WindowManager;
 
@@ -16,11 +18,15 @@ import com.mycompany.myapp.buddy.BuddyTheme;
 import com.mycompany.myapp.hardware.AmbientSoundPlayer;
 import com.mycompany.myapp.hardware.SoundEffects;
 import com.mycompany.myapp.hardware.VoiceHelper;
+import com.mycompany.myapp.ota.OtaUpdateManager;
 import com.mycompany.myapp.ui.BuddyFaceView;
+
+import java.io.File;
 
 /**
  * Fullscreen landscape host activity for Desk Buddy.
- * Persists user customization, manages immersive mode, audio engines, and battery monitoring.
+ * Persists user customization, manages immersive mode, audio engines,
+ * battery monitoring, and in-app GitHub OTA updates.
  */
 public class MainActivity extends Activity implements BuddyFaceView.HostCallbacks {
 
@@ -39,11 +45,15 @@ public class MainActivity extends Activity implements BuddyFaceView.HostCallback
     private SoundEffects soundEffects;
     private AmbientSoundPlayer ambientPlayer;
     private VoiceHelper voiceHelper;
+    private OtaUpdateManager otaManager;
     private BuddyFaceView buddyFaceView;
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
 
     private boolean lastKnownCharging = false;
     private boolean hasBatteryReading = false;
     private boolean batteryReceiverRegistered = false;
+    private File pendingApkFile = null;
+    private boolean awaitingInstallPermission = false;
 
     private final BroadcastReceiver batteryReceiver = new BroadcastReceiver() {
         @Override
@@ -100,12 +110,23 @@ public class MainActivity extends Activity implements BuddyFaceView.HostCallback
         voiceHelper.setEnabled(voiceEnabled);
         voiceHelper.setMuted(muted);
 
+        otaManager = new OtaUpdateManager(this);
+        otaManager.cleanupOldApks();
+
         buddyFaceView = new BuddyFaceView(this, soundEffects, ambientPlayer, voiceHelper, this);
         buddyFaceView.applySavedState(savedTheme, savedAccessory, muted, keepAwake, nightDim, waterOn, xp);
 
         setContentView(buddyFaceView);
         applyKeepAwakeFlag(keepAwake);
         enterImmersiveMode();
+
+        // Silent background OTA check shortly after launch
+        mainHandler.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                checkForOtaUpdate(false);
+            }
+        }, 2200L);
     }
 
     @Override
@@ -121,6 +142,11 @@ public class MainActivity extends Activity implements BuddyFaceView.HostCallback
         if (!batteryReceiverRegistered) {
             registerReceiver(batteryReceiver, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
             batteryReceiverRegistered = true;
+        }
+        if (awaitingInstallPermission && pendingApkFile != null
+                && pendingApkFile.exists() && otaManager.canInstallPackages()) {
+            awaitingInstallPermission = false;
+            launchApkInstaller();
         }
     }
 
@@ -145,6 +171,10 @@ public class MainActivity extends Activity implements BuddyFaceView.HostCallback
     @Override
     protected void onDestroy() {
         super.onDestroy();
+        mainHandler.removeCallbacksAndMessages(null);
+        if (otaManager != null) {
+            otaManager.release();
+        }
         if (ambientPlayer != null) {
             ambientPlayer.stop();
         }
@@ -222,6 +252,115 @@ public class MainActivity extends Activity implements BuddyFaceView.HostCallback
     @Override
     public void onXpChanged(int xp) {
         prefs.edit().putInt(KEY_XP, xp).apply();
+    }
+
+    @Override
+    public void onCheckOtaRequested() {
+        checkForOtaUpdate(true);
+    }
+
+    @Override
+    public void onStartOtaDownloadRequested(OtaUpdateManager.ReleaseInfo release) {
+        if (otaManager == null || buddyFaceView == null || release == null) {
+            return;
+        }
+        buddyFaceView.setOtaProgress(0, 0L, release.sizeBytes);
+        otaManager.downloadUpdate(release, new OtaUpdateManager.DownloadCallback() {
+            @Override
+            public void onProgress(int percent, long downloadedBytes, long totalBytes) {
+                if (buddyFaceView != null) {
+                    buddyFaceView.setOtaProgress(percent, downloadedBytes, totalBytes);
+                }
+            }
+
+            @Override
+            public void onReadyToInstall(File apkFile) {
+                pendingApkFile = apkFile;
+                onInstallDownloadedApkRequested();
+            }
+
+            @Override
+            public void onError(String message) {
+                if (buddyFaceView != null) {
+                    buddyFaceView.setOtaError(message);
+                }
+            }
+        });
+    }
+
+    @Override
+    public void onCancelOtaDownloadRequested() {
+        if (otaManager != null) {
+            otaManager.cancelDownload();
+        }
+    }
+
+    @Override
+    public void onInstallDownloadedApkRequested() {
+        if (pendingApkFile == null || !pendingApkFile.exists() || otaManager == null) {
+            return;
+        }
+        if (!otaManager.canInstallPackages()) {
+            awaitingInstallPermission = true;
+            if (buddyFaceView != null) {
+                buddyFaceView.setOtaReadyToInstall(pendingApkFile, true);
+            }
+            try {
+                startActivity(otaManager.buildUnknownSourcesPermissionIntent());
+            } catch (Throwable ignored) {
+            }
+            return;
+        }
+        if (buddyFaceView != null) {
+            buddyFaceView.setOtaReadyToInstall(pendingApkFile, false);
+        }
+        launchApkInstaller();
+    }
+
+    private void launchApkInstaller() {
+        if (pendingApkFile == null || !pendingApkFile.exists()) {
+            return;
+        }
+        try {
+            startActivity(otaManager.buildInstallApkIntent(pendingApkFile));
+        } catch (Throwable t) {
+            if (buddyFaceView != null) {
+                buddyFaceView.setOtaError("Could not launch installer on this device.");
+            }
+        }
+    }
+
+    private void checkForOtaUpdate(final boolean userInitiated) {
+        if (otaManager == null || buddyFaceView == null) {
+            return;
+        }
+        if (userInitiated) {
+            buddyFaceView.setOtaChecking(otaManager.getCurrentVersionName());
+        }
+        otaManager.checkForUpdate(new OtaUpdateManager.CheckCallback() {
+            @Override
+            public void onUpdateAvailable(OtaUpdateManager.ReleaseInfo release,
+                                          String currentVersionName,
+                                          int currentVersionCode) {
+                if (buddyFaceView != null) {
+                    buddyFaceView.setOtaAvailable(release, currentVersionName, true);
+                }
+            }
+
+            @Override
+            public void onUpToDate(String currentVersionName, int currentVersionCode) {
+                if (buddyFaceView != null) {
+                    buddyFaceView.setOtaUpToDate(currentVersionName, userInitiated);
+                }
+            }
+
+            @Override
+            public void onError(String message) {
+                if (userInitiated && buddyFaceView != null) {
+                    buddyFaceView.setOtaError(message);
+                }
+            }
+        });
     }
 
     private void applyKeepAwakeFlag(boolean keepAwake) {

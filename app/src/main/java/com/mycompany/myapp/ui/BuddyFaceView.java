@@ -22,7 +22,9 @@ import com.mycompany.myapp.buddy.QuoteRepository;
 import com.mycompany.myapp.hardware.AmbientSoundPlayer;
 import com.mycompany.myapp.hardware.SoundEffects;
 import com.mycompany.myapp.hardware.VoiceHelper;
+import com.mycompany.myapp.ota.OtaUpdateManager;
 
+import java.io.File;
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.Locale;
@@ -44,6 +46,10 @@ public class BuddyFaceView extends View {
         void onNightDimToggled(boolean enabled);
         void onWaterReminderToggled(boolean enabled);
         void onXpChanged(int xp);
+        void onCheckOtaRequested();
+        void onStartOtaDownloadRequested(OtaUpdateManager.ReleaseInfo release);
+        void onCancelOtaDownloadRequested();
+        void onInstallDownloadedApkRequested();
     }
 
     private static final int COOL_RIM = Color.parseColor("#22D3EE");
@@ -113,6 +119,7 @@ public class BuddyFaceView extends View {
     private boolean menuOpen = false;
     private final RectF menuCardRect = new RectF();
     private final RectF menuCloseRect = new RectF();
+    private final RectF menuOtaRect = new RectF();
     private final RectF[] modeBtnRects = new RectF[DeskMode.values().length];
     private final RectF themeBtnRect = new RectF();
     private final RectF hatBtnRect = new RectF();
@@ -124,6 +131,30 @@ public class BuddyFaceView extends View {
     private final RectF waterBtnRect = new RectF();
     private final RectF dimBtnRect = new RectF();
     private final RectF awakeBtnRect = new RectF();
+
+    // In-app OTA Update modal card & state
+    public enum OtaUiState {
+        IDLE,
+        CHECKING,
+        UP_TO_DATE,
+        AVAILABLE,
+        DOWNLOADING,
+        READY_TO_INSTALL,
+        NEEDS_PERMISSION,
+        ERROR
+    }
+
+    private boolean otaCardOpen = false;
+    private OtaUiState otaUiState = OtaUiState.IDLE;
+    private OtaUpdateManager.ReleaseInfo otaRelease = null;
+    private String otaCurrentVersion = "";
+    private String otaDetailText = "Tap Check Now to look for updates on GitHub.";
+    private int otaProgressPercent = 0;
+    private File otaDownloadedApk = null;
+    private final RectF otaCardRect = new RectF();
+    private final RectF otaPrimaryBtnRect = new RectF();
+    private final RectF otaCloseBtnRect = new RectF();
+    private final RectF otaProgressTrackRect = new RectF();
 
     // Section label Y positions inside menu
     private float menuHeaderY;
@@ -276,7 +307,7 @@ public class BuddyFaceView extends View {
         this.gestureDetector = new GestureDetector(context, new GestureDetector.SimpleOnGestureListener() {
             @Override
             public boolean onDoubleTap(MotionEvent e) {
-                if (!menuOpen && deskMode == DeskMode.BUDDY && !isOnTopButton(e.getX(), e.getY())) {
+                if (!menuOpen && !otaCardOpen && deskMode == DeskMode.BUDDY && !isOnTopButton(e.getX(), e.getY())) {
                     toggleCoolMode();
                     return true;
                 }
@@ -485,10 +516,12 @@ public class BuddyFaceView extends View {
         float innerW = cardW - mPad * 2f;
         float y = cardTop + mPad;
 
-        // Header + Close X
+        // Header + OTA button + Close X
         menuHeaderY = y + headerH * 0.72f;
         float closeSize = 28f * dp * menuScale;
         menuCloseRect.set(cardLeft + cardW - mPad - closeSize, y, cardLeft + cardW - mPad, y + closeSize);
+        float otaBtnW = 92f * dp * menuScale;
+        menuOtaRect.set(menuCloseRect.left - mGap - otaBtnW, y, menuCloseRect.left - mGap, y + closeSize);
         y += headerH + mGap * 1.2f;
 
         // Section 1: Modes (5 buttons)
@@ -523,6 +556,21 @@ public class BuddyFaceView extends View {
         waterBtnRect.set(innerLeft, y, innerLeft + audioW, y + rowH);
         dimBtnRect.set(waterBtnRect.right + mGap, y, waterBtnRect.right + mGap + audioW, y + rowH);
         awakeBtnRect.set(dimBtnRect.right + mGap, y, dimBtnRect.right + mGap + audioW, y + rowH);
+
+        // OTA Update card layout
+        float otaW = Math.min(w - 40f * dp, 420f * dp);
+        float otaH = Math.min(h - 36f * dp, 210f * dp * menuScale);
+        float otaLeft = (w - otaW) * 0.5f;
+        float otaTop = (h - otaH) * 0.5f;
+        otaCardRect.set(otaLeft, otaTop, otaLeft + otaW, otaTop + otaH);
+        float otaPad = 18f * dp * menuScale;
+        float otaBarY = otaTop + otaH * 0.56f;
+        otaProgressTrackRect.set(otaLeft + otaPad, otaBarY, otaLeft + otaW - otaPad, otaBarY + 12f * dp * menuScale);
+        float otaBtnY = otaTop + otaH - otaPad - 34f * dp * menuScale;
+        float otaBtnH = 34f * dp * menuScale;
+        float otaCloseW = 96f * dp * menuScale;
+        otaCloseBtnRect.set(otaLeft + otaW - otaPad - otaCloseW, otaBtnY, otaLeft + otaW - otaPad, otaBtnY + otaBtnH);
+        otaPrimaryBtnRect.set(otaLeft + otaPad, otaBtnY, otaCloseBtnRect.left - 10f * dp, otaBtnY + otaBtnH);
 
         // Mode-specific controls (Focus, Lamp, Games)
         float modeBtnH = 34f * dp * Math.max(0.85f, topScale);
@@ -694,6 +742,8 @@ public class BuddyFaceView extends View {
             drawMinimalTopHud(canvas, w, h, dp);
             if (menuOpen) {
                 drawMenuOverlay(canvas, w, h, dp);
+            } else if (otaCardOpen) {
+                drawOtaOverlay(canvas, w, h, dp);
             }
             if (nightDim) {
                 canvas.drawRect(0, 0, w, h, dimOverlayPaint);
@@ -738,6 +788,8 @@ public class BuddyFaceView extends View {
 
         if (menuOpen) {
             drawMenuOverlay(canvas, w, h, dp);
+        } else if (otaCardOpen) {
+            drawOtaOverlay(canvas, w, h, dp);
         }
 
         if (nightDim) {
@@ -1393,7 +1445,9 @@ public class BuddyFaceView extends View {
 
         String batLabel = isCharging ? (batteryPercent + "% ⚡") : (batteryPercent + "%");
         drawPill(canvas, batteryPillRect, batLabel, isCharging);
-        drawPill(canvas, menuBtnRect, menuOpen ? "✕ Close" : "☰ Menu", menuOpen);
+        boolean updateReadyDot = (otaUiState == OtaUiState.AVAILABLE || otaUiState == OtaUiState.READY_TO_INSTALL);
+        String menuLabel = menuOpen ? "✕ Close" : (updateReadyDot ? "☰ Menu •" : "☰ Menu");
+        drawPill(canvas, menuBtnRect, menuLabel, menuOpen || updateReadyDot);
     }
 
     private void drawMenuOverlay(Canvas canvas, int w, int h, float dp) {
@@ -1417,10 +1471,12 @@ public class BuddyFaceView extends View {
         // Menu Header + Level/XP
         int level = (xp / 100) + 1;
         menuLabelPaint.setColor(TEXT_PRIMARY);
-        menuLabelPaint.setTextSize(15f * dp * menuScale);
-        canvas.drawText("Desk Buddy Menu  •  Lv." + level + " (" + xp + " XP)", textLeft, menuHeaderY, menuLabelPaint);
+        menuLabelPaint.setTextSize(14f * dp * menuScale);
+        canvas.drawText("Menu  •  Lv." + level + " (" + xp + " XP)", textLeft, menuHeaderY, menuLabelPaint);
 
         hudTextPaint.setTextSize(12f * dp * menuScale);
+        boolean otaHighlight = (otaUiState == OtaUiState.AVAILABLE || otaUiState == OtaUiState.READY_TO_INSTALL);
+        drawPill(canvas, menuOtaRect, otaHighlight ? "OTA Update •" : "OTA Update", otaHighlight);
         drawPill(canvas, menuCloseRect, "✕", false);
 
         // Section labels
@@ -1454,6 +1510,87 @@ public class BuddyFaceView extends View {
         drawPill(canvas, waterBtnRect, waterReminderOn ? "Water: On" : "Water: Off", waterReminderOn);
         drawPill(canvas, dimBtnRect, nightDim ? "Dim: On" : "Dim: Off", nightDim);
         drawPill(canvas, awakeBtnRect, keepAwake ? "Awake: On" : "Awake: Off", keepAwake);
+    }
+
+    private void drawOtaOverlay(Canvas canvas, int w, int h, float dp) {
+        canvas.drawRect(0, 0, w, h, menuBackdropPaint);
+
+        float radius = 20f * dp;
+        hudBgPaint.setColor(theme.bgColor);
+        hudBgPaint.setAlpha(248);
+        canvas.drawRoundRect(otaCardRect, radius, radius, hudBgPaint);
+
+        hudBorderPaint.setColor(theme.primaryColor);
+        hudBorderPaint.setAlpha(175);
+        hudBorderPaint.setStrokeWidth(1.5f * dp);
+        canvas.drawRoundRect(otaCardRect, radius, radius, hudBorderPaint);
+
+        float menuScale = Math.min(1f, Math.min(w / (560f * dp), h / (325f * dp)));
+        float pad = 18f * dp * menuScale;
+        float textX = otaCardRect.left + pad;
+
+        menuLabelPaint.setColor(TEXT_PRIMARY);
+        menuLabelPaint.setTextSize(16f * dp * menuScale);
+        canvas.drawText("Desk Buddy OTA Update", textX, otaCardRect.top + pad + 14f * dp * menuScale, menuLabelPaint);
+
+        String verLine = "Installed: v" + (otaCurrentVersion.isEmpty() ? "?" : otaCurrentVersion);
+        if (otaRelease != null) {
+            float mb = otaRelease.sizeBytes / (1024f * 1024f);
+            String sizeStr = otaRelease.sizeBytes > 0 ? String.format(Locale.US, " (%.1f MB)", mb) : "";
+            verLine += "   •   Latest: v" + otaRelease.versionName + sizeStr;
+        }
+        menuLabelPaint.setColor(theme.brightColor);
+        menuLabelPaint.setTextSize(12f * dp * menuScale);
+        canvas.drawText(verLine, textX, otaCardRect.top + pad + 38f * dp * menuScale, menuLabelPaint);
+
+        menuLabelPaint.setColor(TEXT_MUTED);
+        menuLabelPaint.setTextSize(12.5f * dp * menuScale);
+        canvas.drawText(otaDetailText, textX, otaCardRect.top + pad + 64f * dp * menuScale, menuLabelPaint);
+
+        // Progress bar during download or ready state
+        if (otaUiState == OtaUiState.DOWNLOADING || otaUiState == OtaUiState.READY_TO_INSTALL) {
+            float r = otaProgressTrackRect.height() * 0.5f;
+            hudBgPaint.setColor(theme.hudBg);
+            hudBgPaint.setAlpha(235);
+            canvas.drawRoundRect(otaProgressTrackRect, r, r, hudBgPaint);
+
+            float fillW = otaProgressTrackRect.width() * (Math.max(2, otaProgressPercent) / 100f);
+            tempRect.set(otaProgressTrackRect.left, otaProgressTrackRect.top,
+                    otaProgressTrackRect.left + fillW, otaProgressTrackRect.bottom);
+            eyePaint.setColor(otaUiState == OtaUiState.READY_TO_INSTALL ? MINT_CHARGE : theme.primaryColor);
+            eyePaint.setAlpha(255);
+            canvas.drawRoundRect(tempRect, r, r, eyePaint);
+        }
+
+        String primaryLabel;
+        boolean primaryActive = true;
+        switch (otaUiState) {
+            case CHECKING:
+                primaryLabel = "Checking...";
+                primaryActive = false;
+                break;
+            case AVAILABLE:
+                primaryLabel = "Download & Install";
+                break;
+            case DOWNLOADING:
+                primaryLabel = "Cancel (" + otaProgressPercent + "%)";
+                primaryActive = false;
+                break;
+            case READY_TO_INSTALL:
+            case NEEDS_PERMISSION:
+                primaryLabel = "Install Now";
+                break;
+            case UP_TO_DATE:
+            case ERROR:
+            case IDLE:
+            default:
+                primaryLabel = "Check GitHub Now";
+                break;
+        }
+
+        hudTextPaint.setTextSize(12.5f * dp * menuScale);
+        drawPill(canvas, otaPrimaryBtnRect, primaryLabel, primaryActive);
+        drawPill(canvas, otaCloseBtnRect, "Close", false);
     }
 
     private void drawPill(Canvas canvas, RectF rect, String label, boolean active) {
@@ -1512,6 +1649,67 @@ public class BuddyFaceView extends View {
         }
     }
 
+    public void setOtaChecking(String currentVersion) {
+        this.otaCurrentVersion = currentVersion;
+        this.otaUiState = OtaUiState.CHECKING;
+        this.otaDetailText = "Checking GitHub for the latest Desk Buddy release...";
+        invalidate();
+    }
+
+    public void setOtaUpToDate(String currentVersion, boolean showPopupToast) {
+        this.otaCurrentVersion = currentVersion;
+        this.otaUiState = OtaUiState.UP_TO_DATE;
+        this.otaRelease = null;
+        this.otaDetailText = "You are already running the latest version!";
+        if (showPopupToast && !otaCardOpen) {
+            showStatus("Desk Buddy is up to date (v" + currentVersion + ")", 2600L);
+        }
+        invalidate();
+    }
+
+    public void setOtaAvailable(OtaUpdateManager.ReleaseInfo release, String currentVersion, boolean autoAnnounce) {
+        this.otaCurrentVersion = currentVersion;
+        this.otaRelease = release;
+        this.otaUiState = OtaUiState.AVAILABLE;
+        this.otaDetailText = "New update v" + release.versionName + " ready to download inside the app.";
+        if (autoAnnounce) {
+            setMoodTemporary(BuddyMood.HAPPY, 3600L);
+            showStatus("OTA Update v" + release.versionName + " available! Open Menu -> OTA Update", 5000L);
+            soundEffects.playHappyChirp();
+            voiceHelper.speak("New update available!");
+        }
+        invalidate();
+    }
+
+    public void setOtaProgress(int percent, long downloadedBytes, long totalBytes) {
+        this.otaUiState = OtaUiState.DOWNLOADING;
+        this.otaProgressPercent = percent;
+        float dlMb = downloadedBytes / (1024f * 1024f);
+        float totMb = totalBytes / (1024f * 1024f);
+        if (totalBytes > 0) {
+            this.otaDetailText = String.format(Locale.US, "Downloading update... %.1f / %.1f MB (%d%%)", dlMb, totMb, percent);
+        } else {
+            this.otaDetailText = String.format(Locale.US, "Downloading update... %.1f MB", dlMb);
+        }
+        invalidate();
+    }
+
+    public void setOtaReadyToInstall(File apkFile, boolean needsPermission) {
+        this.otaDownloadedApk = apkFile;
+        this.otaProgressPercent = 100;
+        this.otaUiState = needsPermission ? OtaUiState.NEEDS_PERMISSION : OtaUiState.READY_TO_INSTALL;
+        this.otaDetailText = needsPermission
+                ? "Tap Install Now and allow 'Install unknown apps' for Desk Buddy."
+                : "Download complete! Tap Install Now if installer did not open.";
+        invalidate();
+    }
+
+    public void setOtaError(String message) {
+        this.otaUiState = OtaUiState.ERROR;
+        this.otaDetailText = message != null ? message : "Update check failed.";
+        invalidate();
+    }
+
     private boolean isOnTopButton(float x, float y) {
         return menuBtnRect.contains(x, y) || batteryPillRect.contains(x, y);
     }
@@ -1533,6 +1731,16 @@ public class BuddyFaceView extends View {
     }
 
     private boolean handleMenuTap(float x, float y) {
+        if (menuOtaRect.contains(x, y)) {
+            menuOpen = false;
+            otaCardOpen = true;
+            soundEffects.playTapClick();
+            if (otaUiState == OtaUiState.IDLE || otaUiState == OtaUiState.ERROR) {
+                if (hostCallbacks != null) hostCallbacks.onCheckOtaRequested();
+            }
+            invalidate();
+            return true;
+        }
         if (menuCloseRect.contains(x, y) || menuBtnRect.contains(x, y) || !menuCardRect.contains(x, y)) {
             menuOpen = false;
             soundEffects.playTapClick();
@@ -1634,6 +1842,52 @@ public class BuddyFaceView extends View {
             if (hostCallbacks != null) hostCallbacks.onToggleKeepAwake();
             soundEffects.playTapClick();
             return true;
+        }
+        return true;
+    }
+
+    private boolean handleOtaCardTap(float x, float y) {
+        if (otaCloseBtnRect.contains(x, y) || !otaCardRect.contains(x, y)) {
+            if (otaUiState != OtaUiState.DOWNLOADING) {
+                otaCardOpen = false;
+                soundEffects.playTapClick();
+                invalidate();
+            }
+            return true;
+        }
+        if (otaPrimaryBtnRect.contains(x, y)) {
+            soundEffects.playTapClick();
+            switch (otaUiState) {
+                case CHECKING:
+                    return true;
+                case AVAILABLE:
+                    if (otaRelease != null && hostCallbacks != null) {
+                        hostCallbacks.onStartOtaDownloadRequested(otaRelease);
+                    }
+                    return true;
+                case DOWNLOADING:
+                    if (hostCallbacks != null) {
+                        hostCallbacks.onCancelOtaDownloadRequested();
+                    }
+                    otaUiState = (otaRelease != null) ? OtaUiState.AVAILABLE : OtaUiState.IDLE;
+                    otaDetailText = "Download cancelled.";
+                    invalidate();
+                    return true;
+                case READY_TO_INSTALL:
+                case NEEDS_PERMISSION:
+                    if (otaDownloadedApk != null && hostCallbacks != null) {
+                        hostCallbacks.onInstallDownloadedApkRequested();
+                    }
+                    return true;
+                case UP_TO_DATE:
+                case ERROR:
+                case IDLE:
+                default:
+                    if (hostCallbacks != null) {
+                        hostCallbacks.onCheckOtaRequested();
+                    }
+                    return true;
+            }
         }
         return true;
     }
@@ -1783,7 +2037,7 @@ public class BuddyFaceView extends View {
                 downX = x;
                 downY = y;
                 draggedDuringTouch = false;
-                if (menuOpen || isOnTopButton(x, y) || isOnModeControl(x, y)) {
+                if (menuOpen || otaCardOpen || isOnTopButton(x, y) || isOnModeControl(x, y)) {
                     return true;
                 }
                 if (deskMode == DeskMode.BUDDY) {
@@ -1793,7 +2047,7 @@ public class BuddyFaceView extends View {
                 return true;
 
             case MotionEvent.ACTION_MOVE:
-                if (!menuOpen && deskMode == DeskMode.BUDDY && fingerActive) {
+                if (!menuOpen && !otaCardOpen && deskMode == DeskMode.BUDDY && fingerActive) {
                     updateLookTowardFinger(x, y);
                     if (Math.hypot(x - downX, y - downY) > touchSlop) {
                         draggedDuringTouch = true;
@@ -1806,6 +2060,10 @@ public class BuddyFaceView extends View {
                 fingerActive = false;
                 if (menuOpen) {
                     handleMenuTap(x, y);
+                    return true;
+                }
+                if (otaCardOpen) {
+                    handleOtaCardTap(x, y);
                     return true;
                 }
                 if (!draggedDuringTouch) {

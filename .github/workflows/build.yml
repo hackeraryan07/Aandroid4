@@ -6,6 +6,9 @@ on:
   pull_request:
     branches: [ main ]
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -41,3 +44,21 @@ jobs:
         with:
           name: app-release-signed
           path: app/build/outputs/apk/release/app-release.apk
+
+      - name: Publish GitHub Release for In-App OTA Updates
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION_NAME=$(grep -m1 'versionName' app/build.gradle | sed -E 's/.*"(.*)".*/\1/')
+          VERSION_CODE=$(grep -m1 'versionCode' app/build.gradle | awk '{print $2}')
+          TAG="v${VERSION_NAME}"
+          NOTES="Desk Buddy v${VERSION_NAME} (versionCode:${VERSION_CODE})"
+          APK_PATH="app/build/outputs/apk/release/app-release.apk"
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$APK_PATH" --clobber
+            gh release edit "$TAG" --title "Desk Buddy $TAG" --notes "$NOTES" --latest
+          else
+            gh release create "$TAG" "$APK_PATH" --title "Desk Buddy $TAG" --notes "$NOTES" --latest
+          fi
