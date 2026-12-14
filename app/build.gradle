@@ -16,8 +16,8 @@ android {
         applicationId "com.mycompany.myapp"
         minSdkVersion 23
         targetSdkVersion 33
-        versionCode 18
-        versionName "4.6"
+        versionCode 19
+        versionName "4.7"
     }
 
     buildTypes {

@@ -283,6 +283,7 @@ public class BuddyFaceView extends View {
     private boolean waterReminderOn = true;
     private boolean autoShowOn = true;
     private boolean autoClockPreviewActive = false;
+    private float clockTransition = 0f;
     private long nextAutoShowToggleMs = SystemClock.uptimeMillis() + AUTO_SHOW_BUDDY_MS;
     private long nextTickerMs = SystemClock.uptimeMillis() + 6_000L;
     private int tickerIndex = 0;
@@ -693,8 +694,19 @@ public class BuddyFaceView extends View {
         lastDt = dt;
         elapsedSec += dt;
         cuteBuddyRenderer.stepSpring(dt);
-        starSpiritRenderer.stepSpring(dt);
+        boolean freeRoamAllowed = (deskMode == DeskMode.BUDDY && clockTransition < 0.08f
+                && !menuOpen && currentMood != BuddyMood.SLEEPY);
+        starSpiritRenderer.stepSpring(dt, freeRoamAllowed);
         fluffyPuppyRenderer.stepSpring(dt);
+
+        float targetClockT = (deskMode == DeskMode.CLOCK
+                || (deskMode == DeskMode.BUDDY && autoClockPreviewActive)) ? 1f : 0f;
+        float maxStep = dt * 1.45f;
+        if (clockTransition < targetClockT) {
+            clockTransition = Math.min(targetClockT, clockTransition + maxStep);
+        } else if (clockTransition > targetClockT) {
+            clockTransition = Math.max(targetClockT, clockTransition - maxStep);
+        }
 
         if (moodExpiresAtMs > 0L && now >= moodExpiresAtMs) {
             moodExpiresAtMs = 0L;
@@ -711,11 +723,17 @@ public class BuddyFaceView extends View {
             soundEffects.playSleepyYawn();
         }
 
-        // AutoShow smart desk cycle: alternates lively Buddy and useful Big Clock+Weather view
+        // AutoShow smart desk cycle: Buddy smoothly summons & presents the Clock panel
         if (autoShowOn && deskMode == DeskMode.BUDDY && !menuOpen && !otaCardOpen
                 && currentMood != BuddyMood.SLEEPY && now >= nextAutoShowToggleMs) {
             autoClockPreviewActive = !autoClockPreviewActive;
             nextAutoShowToggleMs = now + (autoClockPreviewActive ? AUTO_SHOW_CLOCK_MS : AUTO_SHOW_BUDDY_MS);
+            if (autoClockPreviewActive) {
+                setMoodTemporary(BuddyMood.STARRY, 2200L);
+                showStatus("Buddy: Pulling up your desk clock! 🕒", 2600L);
+            } else {
+                setMoodTemporary(BuddyMood.WINK, 1500L);
+            }
         } else if (!autoShowOn || deskMode != DeskMode.BUDDY || currentMood == BuddyMood.SLEEPY) {
             autoClockPreviewActive = false;
         }
@@ -915,16 +933,19 @@ public class BuddyFaceView extends View {
         lookX += (targetLookX - lookX) * lerpRate;
         lookY += (targetLookY - lookY) * lerpRate;
 
-        if (!fingerActive && now >= nextLookSwitchMs) {
+        if (!fingerActive && clockTransition > 0.25f) {
+            targetLookX = -0.82f;
+            targetLookY = -0.05f;
+        } else if (!fingerActive && now >= nextLookSwitchMs) {
             if (currentMood == BuddyMood.SLEEPY || currentMood == BuddyMood.COOL) {
                 targetLookX = 0f;
                 targetLookY = 0f;
-            } else if (random.nextFloat() < 0.35f) {
+            } else if (random.nextFloat() < 0.28f) {
                 targetLookX = 0f;
                 targetLookY = 0f;
             } else {
-                targetLookX = (random.nextFloat() * 2f - 1f) * 0.65f;
-                targetLookY = (random.nextFloat() * 2f - 1f) * 0.42f;
+                targetLookX = (random.nextFloat() * 2f - 1f) * 0.85f;
+                targetLookY = (random.nextFloat() * 2f - 1f) * 0.50f;
             }
             scheduleNextLook(now);
         }
@@ -1054,8 +1075,7 @@ public class BuddyFaceView extends View {
             return;
         }
 
-        boolean puppySkyActive = (facePack == FacePack.FLUFFY_PUPPY
-                && deskMode == DeskMode.BUDDY && !autoClockPreviewActive);
+        boolean puppySkyActive = (facePack == FacePack.FLUFFY_PUPPY && deskMode == DeskMode.BUDDY);
         if (puppySkyActive) {
             fluffyPuppyRenderer.drawSkyBackdrop(canvas, w, h, elapsedSec, dp);
         } else if (facePack == FacePack.STAR_SPIRIT) {
@@ -1075,22 +1095,16 @@ public class BuddyFaceView extends View {
         canvas.save();
         canvas.translate(driftX, driftY);
         switch (deskMode) {
-            case CLOCK:
-                drawClockMode(canvas, w, h, dp);
-                break;
             case FOCUS:
                 drawFocusMode(canvas, w, h, dp);
                 break;
             case GAMES:
                 drawGamesMode(canvas, w, h, dp);
                 break;
+            case CLOCK:
             case BUDDY:
             default:
-                if (autoClockPreviewActive) {
-                    drawClockMode(canvas, w, h, dp);
-                } else {
-                    drawFace(canvas, w * 0.5f, h * 0.50f, Math.min(w, h) * 0.96f, dp, true);
-                }
+                drawBuddyAndAnimatedClock(canvas, w, h, dp);
                 break;
         }
         canvas.restore();
@@ -1199,11 +1213,14 @@ public class BuddyFaceView extends View {
         if (facePack == FacePack.STAR_SPIRIT) {
             canvas.restore();
             boolean musicPlaying = ambientPlayer.getMode() != AmbientSoundPlayer.AmbientMode.OFF;
+            boolean freeRoamAllowed = (deskMode == DeskMode.BUDDY && clockTransition < 0.08f
+                    && !menuOpen && currentMood != BuddyMood.SLEEPY);
             starSpiritRenderer.draw(
                     canvas, currentMood, theme,
                     centerX, eyeCenterY, base,
                     lookX, lookY, blinking, blinkProgress,
-                    elapsedSec, musicPlaying, dp
+                    elapsedSec, musicPlaying, dp,
+                    freeRoamAllowed, clockTransition
             );
             if ((currentMood == BuddyMood.LOVE || currentMood == BuddyMood.COZY) && fullAccessories) {
                 drawFloatingHearts(canvas, centerX, eyeCenterY - base * 0.22f, base, dp);
@@ -1901,21 +1918,94 @@ public class BuddyFaceView extends View {
         }
     }
 
-    private void drawClockMode(Canvas canvas, int w, int h, float dp) {
-        float clockX = w * 0.09f;
-        float clockY = h * 0.56f;
+    private void drawBuddyAndAnimatedClock(Canvas canvas, int w, int h, float dp) {
+        float t = clockTransition;
+        float ease = t * t * (3f - 2f * t);
+        float minDim = Math.min(w, h);
 
+        if (ease > 0.01f) {
+            drawAnimatedClockPanel(canvas, w, h, dp, ease);
+        }
+
+        // Buddy smoothly glides from center stage over to the right stage while presenting the clock
+        float buddyCx = w * (0.50f + 0.27f * ease);
+        float buddyCy = h * (0.50f + 0.02f * ease);
+        float buddyScale = minDim * (0.96f - 0.46f * ease);
+        drawFace(canvas, buddyCx, buddyCy, buddyScale, dp, true);
+    }
+
+    private void drawAnimatedClockPanel(Canvas canvas, int w, int h, float dp, float ease) {
+        int alpha = Math.max(0, Math.min(255, Math.round(255f * ease)));
+        float slideX = -(1f - ease) * w * 0.24f;
+        float panelScale = 0.90f + 0.10f * ease;
+
+        float cardLeft = w * 0.055f;
+        float cardTop = h * 0.22f;
+        float cardRight = w * 0.545f;
+        float cardBottom = h * 0.78f;
+        float cardCx = (cardLeft + cardRight) * 0.5f;
+        float cardCy = (cardTop + cardBottom) * 0.5f;
+
+        // Subtle glowing control sparkles flowing from Buddy (right) to the Clock panel (left)
+        if (ease > 0.25f) {
+            float beamAlpha = Math.min(1f, (ease - 0.25f) / 0.75f);
+            particlePaint.setColor(theme.brightColor);
+            for (int i = 0; i < 4; i++) {
+                float p = (elapsedSec * 0.85f + i * 0.25f) % 1.0f;
+                float mx = w * (0.69f - 0.145f * p);
+                float my = h * 0.50f - (float) Math.sin(p * Math.PI) * 16f * dp;
+                int a = Math.round(185f * beamAlpha * (float) Math.sin(p * Math.PI));
+                particlePaint.setAlpha(Math.max(0, a));
+                canvas.drawCircle(mx, my, (2.2f + 1.4f * (float) Math.sin(p * Math.PI)) * dp, particlePaint);
+            }
+            particlePaint.setAlpha(255);
+        }
+
+        canvas.save();
+        canvas.translate(slideX, 0f);
+        canvas.scale(panelScale, panelScale, cardCx, cardCy);
+
+        // Frosted dark glass backing card for crisp clock legibility on every theme & Fluffy Pup sky
+        tempRect.set(cardLeft, cardTop, cardRight, cardBottom);
+        hudBgPaint.setColor(theme.bgColor);
+        hudBgPaint.setAlpha(Math.round(205f * ease));
+        canvas.drawRoundRect(tempRect, 22f * dp, 22f * dp, hudBgPaint);
+
+        hudBorderPaint.setColor(theme.primaryColor);
+        hudBorderPaint.setAlpha(Math.round(145f * ease));
+        hudBorderPaint.setStrokeWidth(1.5f * dp);
+        canvas.drawRoundRect(tempRect, 22f * dp, 22f * dp, hudBorderPaint);
+
+        // Tiny glowing "BUDDY CONTROLLED" status dot & caption inside card header
+        float innerLeft = cardLeft + 22f * dp;
+        float headerY = cardTop + 26f * dp;
+        particlePaint.setColor(theme.brightColor);
+        particlePaint.setAlpha(alpha);
+        canvas.drawCircle(innerLeft + 4f * dp, headerY - 3.5f * dp, 3.5f * dp, particlePaint);
+        particlePaint.setAlpha(255);
+
+        menuLabelPaint.setColor(theme.primaryColor);
+        menuLabelPaint.setAlpha(Math.round(215f * ease));
+        menuLabelPaint.setTextSize(10.5f * dp);
+        canvas.drawText("BUDDY DESK CLOCK", innerLeft + 14f * dp, headerY, menuLabelPaint);
+        menuLabelPaint.setAlpha(255);
+
+        float clockY = cardCy + 18f * dp;
         bigClockPaint.setColor(TEXT_PRIMARY);
-        bigClockPaint.setTextSize(Math.min(h * 0.30f, w * 0.15f));
-        canvas.drawText(cachedBigHourMin, clockX, clockY, bigClockPaint);
+        bigClockPaint.setAlpha(alpha);
+        bigClockPaint.setTextSize(Math.min(h * 0.28f, w * 0.135f));
+        canvas.drawText(cachedBigHourMin, innerLeft, clockY, bigClockPaint);
+        bigClockPaint.setAlpha(255);
 
         float timeW = bigClockPaint.measureText(cachedBigHourMin);
         datePaint.setColor(theme.primaryColor);
-        datePaint.setTextSize(Math.min(h * 0.09f, 26f * dp));
-        canvas.drawText(cachedSecStr, clockX + timeW + 10f * dp, clockY - 4f * dp, datePaint);
+        datePaint.setAlpha(alpha);
+        datePaint.setTextSize(Math.min(h * 0.085f, 24f * dp));
+        canvas.drawText(cachedSecStr, innerLeft + timeW + 8f * dp, clockY - 4f * dp, datePaint);
 
         datePaint.setColor(TEXT_MUTED);
-        datePaint.setTextSize(15.5f * dp);
+        datePaint.setAlpha(alpha);
+        datePaint.setTextSize(14f * dp);
         StringBuilder meta = new StringBuilder(cachedDateStr);
         if (!weatherSummary.isEmpty()) {
             meta.append("  •  ").append(weatherSummary);
@@ -1923,9 +2013,10 @@ public class BuddyFaceView extends View {
         if (todayFocusMinutes > 0) {
             meta.append("  •  Focus ").append(todayFocusMinutes).append("m");
         }
-        canvas.drawText(meta.toString(), clockX, clockY + 34f * dp, datePaint);
+        canvas.drawText(meta.toString(), innerLeft, clockY + 32f * dp, datePaint);
+        datePaint.setAlpha(255);
 
-        drawFace(canvas, w * 0.77f, h * 0.52f, Math.min(w, h) * 0.48f, dp, true);
+        canvas.restore();
     }
 
     private void drawFocusMode(Canvas canvas, int w, int h, float dp) {
@@ -2020,18 +2111,23 @@ public class BuddyFaceView extends View {
     private void drawMinimalTopHud(Canvas canvas, int w, int h, float dp) {
         float pad = 14f * dp;
 
-        // Top-left minimal clock, date & weather (hidden in big Clock mode to avoid duplicate)
-        boolean showingBigClock = (deskMode == DeskMode.CLOCK) || (deskMode == DeskMode.BUDDY && autoClockPreviewActive);
-        if (!showingBigClock) {
+        // Top-left minimal clock, date & weather (smoothly cross-fades out when Big Clock slides in)
+        float clockFadeOut = (deskMode == DeskMode.CLOCK) ? 0f : Math.max(0f, 1f - clockTransition * 1.4f);
+        if (clockFadeOut > 0.02f) {
             boolean lightBackdrop = (deskMode == DeskMode.LAMP)
-                    || (deskMode == DeskMode.BUDDY && !autoClockPreviewActive && facePack == FacePack.FLUFFY_PUPPY);
+                    || (deskMode == DeskMode.BUDDY && facePack == FacePack.FLUFFY_PUPPY);
             clockPaint.setColor(lightBackdrop ? Color.rgb(42, 30, 26) : TEXT_PRIMARY);
             datePaint.setColor(lightBackdrop ? Color.rgb(86, 66, 58) : TEXT_MUTED);
+            int hudClockAlpha = Math.round(255f * clockFadeOut);
+            clockPaint.setAlpha(hudClockAlpha);
+            datePaint.setAlpha(hudClockAlpha);
             clockPaint.setTextSize(20f * dp);
             datePaint.setTextSize(11.5f * dp);
             canvas.drawText(cachedTimeStr, pad, pad + 19f * dp, clockPaint);
             String subLine = weatherSummary.isEmpty() ? cachedDateStr : (cachedDateStr + "  •  " + weatherSummary);
             canvas.drawText(subLine, pad, pad + 35f * dp, datePaint);
+            clockPaint.setAlpha(255);
+            datePaint.setAlpha(255);
         }
 
         // Top-right: Battery badge + SINGLE Menu button
@@ -2755,6 +2851,10 @@ public class BuddyFaceView extends View {
             handlePuppyZoneReaction(fluffyPuppyRenderer.hitTest(x, y), true);
             return;
         }
+        if (facePack == FacePack.STAR_SPIRIT) {
+            handleSpiritZoneReaction(starSpiritRenderer.hitTest(x, y), true);
+            return;
+        }
         int h = getHeight();
         if (y < h * 0.34f) {
             addXp(2);
@@ -2796,6 +2896,10 @@ public class BuddyFaceView extends View {
 
         if (facePack == FacePack.FLUFFY_PUPPY) {
             handlePuppyZoneReaction(fluffyPuppyRenderer.hitTest(x, y), false);
+            return;
+        }
+        if (facePack == FacePack.STAR_SPIRIT) {
+            handleSpiritZoneReaction(starSpiritRenderer.hitTest(x, y), false);
             return;
         }
 
@@ -3028,6 +3132,82 @@ public class BuddyFaceView extends View {
                     setMoodTemporary(BuddyMood.DIZZY, 2200L);
                     showStatus("Spinny dizzy pup! @ @", 1900L);
                     soundEffects.playDizzyWobble();
+                }
+                break;
+        }
+    }
+
+    private void handleSpiritZoneReaction(StarSpiritRenderer.TouchZone zone, boolean isRub) {
+        starSpiritRenderer.triggerBounce(2.4f);
+        int step = tapCycleIndex++;
+        switch (zone) {
+            case MOON:
+                addXp(2);
+                starSpiritRenderer.triggerMoonPulse();
+                setMoodTemporary(BuddyMood.STARRY, 2600L);
+                showStatus("Wish upon the crescent moon! 🌙✨", 2200L);
+                soundEffects.playStarSparkle();
+                break;
+
+            case HEAD:
+                addXp(2);
+                if (step % 2 == 0) {
+                    setMoodTemporary(BuddyMood.COZY, 2600L);
+                    showStatus(isRub ? "Cozy ghost head rubs~ ♡" : "Squishy head pat!", 2100L);
+                    soundEffects.playLovePurr();
+                } else {
+                    setMoodTemporary(BuddyMood.LOVE, 2600L);
+                    showStatus("Mochi Boo loves head pats! ♡", 2100L);
+                    soundEffects.playShyChime();
+                }
+                break;
+
+            case EYES:
+                if (step % 3 == 0) {
+                    setMoodTemporary(BuddyMood.DIZZY, 2300L);
+                    showStatus("Whoa, starry spin! @ @", 2000L);
+                    soundEffects.playDizzyWobble();
+                } else if (step % 3 == 1) {
+                    setMoodTemporary(BuddyMood.POUTY, 2200L);
+                    showStatus("Hmph! Don't poke my eyes!", 2000L);
+                    soundEffects.playAnnoyedBuzz();
+                } else {
+                    setMoodTemporary(BuddyMood.STARRY, 2300L);
+                    showStatus("Twinkle twinkle! ★", 2000L);
+                    soundEffects.playStarSparkle();
+                }
+                break;
+
+            case ARMS:
+                addXp(1);
+                setMoodTemporary(BuddyMood.EXCITED, 2400L);
+                showStatus("Waving my ghostly arms! ~", 2000L);
+                soundEffects.playHappyChirp();
+                break;
+
+            case SKIRT:
+                addXp(2);
+                starSpiritRenderer.triggerPeekABoo();
+                setMoodTemporary(BuddyMood.SHY, 2400L);
+                showStatus("Peek-a-boo!! ✨", 2000L);
+                soundEffects.playGiggle();
+                break;
+
+            case NONE:
+            default:
+                if (step % 3 == 0) {
+                    starSpiritRenderer.triggerPeekABoo();
+                    setMoodTemporary(BuddyMood.SURPRISED, 2200L);
+                    showStatus("Boo! Flying around the sky!", 2000L);
+                    soundEffects.playCuriousBoop();
+                } else if (step % 3 == 1) {
+                    setMoodTemporary(BuddyMood.COZY, 2400L);
+                    showStatus("Floating on stardust~", 2000L);
+                    soundEffects.playShyChime();
+                } else {
+                    setMoodTemporary(BuddyMood.STARRY, 2400L);
+                    showStatus("Catching shooting stars! ★", 2000L);
+                    soundEffects.playStarSparkle();
                 }
                 break;
         }
