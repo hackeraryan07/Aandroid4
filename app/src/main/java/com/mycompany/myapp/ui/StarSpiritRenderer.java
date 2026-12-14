@@ -44,7 +44,6 @@ public class StarSpiritRenderer {
     private final Paint blushPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint strokePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint trailPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint wandPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
 
     private final Path bodyPath = new Path();
     private final Path moonPath = new Path();
@@ -141,7 +140,6 @@ public class StarSpiritRenderer {
         strokePaint.setStrokeJoin(Paint.Join.ROUND);
 
         trailPaint.setStyle(Paint.Style.FILL);
-        wandPaint.setStyle(Paint.Style.FILL);
     }
 
     public void triggerBounce(float strength) {
@@ -510,8 +508,8 @@ public class StarSpiritRenderer {
         // Sweet tiny mouth
         drawSpiritMouth(canvas, mood, faceCx, eyeY + eyeR * 1.12f, eyeR * 0.72f, elapsedSec, dp);
 
-        // Orbiting wish-stars & tiny magic orb beside Boo's hand
-        drawOrbitStars(canvas, drawCx, drawCy, r, armLiftLeft, clockControlFactor, elapsedSec, dp);
+        // Orbiting wish-star far above head-right (hands kept clean)
+        drawOrbitStars(canvas, drawCx, drawCy, r, elapsedSec, dp);
 
         if (layerAlpha < 252) {
             canvas.restore();
@@ -779,23 +777,10 @@ public class StarSpiritRenderer {
         }
     }
 
-    private void drawOrbitStars(Canvas canvas, float cx, float cy, float r,
-                                float armLiftLeft, float clockControlFactor, float t, float dp) {
+    private void drawOrbitStars(Canvas canvas, float cx, float cy, float r, float t, float dp) {
         float s1x = cx + r * 1.18f;
-        float s1y = cy - r * 0.62f + (float) Math.sin(t * 2.4f) * 6f * dp;
-        drawFourPointStar(canvas, s1x, s1y, 7.5f * dp, 210);
-
-        float s2x = cx - r * 1.25f;
-        float s2y = cy + r * 0.10f + (float) Math.cos(t * 2.0f) * 5f * dp;
-        drawFourPointStar(canvas, s2x, s2y, 5.5f * dp, 175);
-
-        // Glowing control orb floating right above Boo's left hand (shines brighter when controlling Clock!)
-        float orbX = cx - r * 1.38f;
-        float orbY = cy + r * 0.18f + armLiftLeft * 0.9f + (float) Math.sin(t * 3.1f) * 4f * dp;
-        float orbPulse = 1f + 0.2f * (float) Math.sin(t * 5f);
-        wandPaint.setColor(Color.argb(clockControlFactor > 0.2f ? 150 : 70, 147, 197, 253));
-        canvas.drawCircle(orbX, orbY, (clockControlFactor > 0.2f ? 14f : 9f) * dp * orbPulse, wandPaint);
-        drawFourPointStar(canvas, orbX, orbY, (clockControlFactor > 0.2f ? 8.5f : 5.5f) * dp, 240);
+        float s1y = cy - r * 0.72f + (float) Math.sin(t * 2.4f) * 6f * dp;
+        drawFourPointStar(canvas, s1x, s1y, 7.0f * dp, 200);
     }
 
     private void drawFourPointStar(Canvas canvas, float cx, float cy, float size, int alpha) {
