@@ -359,8 +359,9 @@ public class StarSpiritRenderer {
                      boolean freeRoamAllowed, float clockControlFactor) {
 
         float floatY = (float) Math.sin(elapsedSec * 2.1f) * (base * 0.030f);
-        float drawCx = cx + (freeRoamAllowed ? roamX * base * 1.45f : 0f);
-        float drawCy = cy + floatY + (freeRoamAllowed ? roamY * base * 0.95f : 0f);
+        float roamBlend = Math.max(0f, 1f - clockControlFactor * 2.5f);
+        float drawCx = cx + roamX * base * 1.45f * roamBlend;
+        float drawCy = cy + floatY + roamY * base * 0.95f * roamBlend;
         float r = base * 0.265f;
 
         // Emit soft trailing stardust sparkles as Boo floats around

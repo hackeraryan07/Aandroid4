@@ -214,12 +214,14 @@ public class BuddyFaceView extends View {
     // Clock formatting
     private final SimpleDateFormat timeFormat = new SimpleDateFormat("h:mm a", Locale.getDefault());
     private final SimpleDateFormat bigHourMinFormat = new SimpleDateFormat("h:mm", Locale.getDefault());
-    private final SimpleDateFormat secFormat = new SimpleDateFormat(":ss a", Locale.getDefault());
+    private final SimpleDateFormat secFormat = new SimpleDateFormat("ss", Locale.US);
+    private final SimpleDateFormat amPmFormat = new SimpleDateFormat("a", Locale.US);
     private final SimpleDateFormat dateFormat = new SimpleDateFormat("EEE, MMM d", Locale.getDefault());
     private final Date reusableDate = new Date();
     private String cachedTimeStr = "";
     private String cachedBigHourMin = "";
     private String cachedSecStr = "";
+    private String cachedAmPmStr = "";
     private String cachedDateStr = "";
     private long lastClockUpdateMs = 0L;
 
@@ -723,16 +725,15 @@ public class BuddyFaceView extends View {
             soundEffects.playSleepyYawn();
         }
 
-        // AutoShow smart desk cycle: Buddy smoothly summons & presents the Clock panel
+        // AutoShow smart desk cycle: Buddy smoothly summons & presents the minimal Clock view
         if (autoShowOn && deskMode == DeskMode.BUDDY && !menuOpen && !otaCardOpen
                 && currentMood != BuddyMood.SLEEPY && now >= nextAutoShowToggleMs) {
             autoClockPreviewActive = !autoClockPreviewActive;
             nextAutoShowToggleMs = now + (autoClockPreviewActive ? AUTO_SHOW_CLOCK_MS : AUTO_SHOW_BUDDY_MS);
             if (autoClockPreviewActive) {
-                setMoodTemporary(BuddyMood.STARRY, 2200L);
-                showStatus("Buddy: Pulling up your desk clock! 🕒", 2600L);
+                setMoodTemporary(BuddyMood.STARRY, 2000L);
             } else {
-                setMoodTemporary(BuddyMood.WINK, 1500L);
+                setMoodTemporary(BuddyMood.WINK, 1400L);
             }
         } else if (!autoShowOn || deskMode != DeskMode.BUDDY || currentMood == BuddyMood.SLEEPY) {
             autoClockPreviewActive = false;
@@ -989,7 +990,8 @@ public class BuddyFaceView extends View {
             cachedTimeStr = timeFormat.format(reusableDate);
             cachedBigHourMin = bigHourMinFormat.format(reusableDate);
             cachedSecStr = secFormat.format(reusableDate);
-            cachedDateStr = dateFormat.format(reusableDate);
+            cachedAmPmStr = amPmFormat.format(reusableDate).toUpperCase(Locale.US);
+            cachedDateStr = dateFormat.format(reusableDate).toUpperCase(Locale.US);
         }
     }
 
@@ -1923,11 +1925,17 @@ public class BuddyFaceView extends View {
         float ease = t * t * (3f - 2f * t);
         float minDim = Math.min(w, h);
 
+        // Gentle twilight dimming when Fluffy Pup's bright sky transitions to Clock view
+        if (facePack == FacePack.FLUFFY_PUPPY && deskMode == DeskMode.BUDDY && ease > 0.01f) {
+            hudBgPaint.setColor(Color.argb(Math.round(145f * ease), 12, 18, 34));
+            canvas.drawRect(-12f * dp, -12f * dp, w + 12f * dp, h + 12f * dp, hudBgPaint);
+        }
+
         if (ease > 0.01f) {
             drawAnimatedClockPanel(canvas, w, h, dp, ease);
         }
 
-        // Buddy smoothly glides from center stage over to the right stage while presenting the clock
+        // Buddy smoothly glides from center stage over to the right stage while looking at the Clock
         float buddyCx = w * (0.50f + 0.27f * ease);
         float buddyCy = h * (0.50f + 0.02f * ease);
         float buddyScale = minDim * (0.96f - 0.46f * ease);
@@ -1936,86 +1944,93 @@ public class BuddyFaceView extends View {
 
     private void drawAnimatedClockPanel(Canvas canvas, int w, int h, float dp, float ease) {
         int alpha = Math.max(0, Math.min(255, Math.round(255f * ease)));
-        float slideX = -(1f - ease) * w * 0.24f;
-        float panelScale = 0.90f + 0.10f * ease;
+        float slideX = -(1f - ease) * w * 0.14f;
 
-        float cardLeft = w * 0.055f;
-        float cardTop = h * 0.22f;
-        float cardRight = w * 0.545f;
-        float cardBottom = h * 0.78f;
-        float cardCx = (cardLeft + cardRight) * 0.5f;
-        float cardCy = (cardTop + cardBottom) * 0.5f;
-
-        // Subtle glowing control sparkles flowing from Buddy (right) to the Clock panel (left)
-        if (ease > 0.25f) {
-            float beamAlpha = Math.min(1f, (ease - 0.25f) / 0.75f);
-            particlePaint.setColor(theme.brightColor);
-            for (int i = 0; i < 4; i++) {
-                float p = (elapsedSec * 0.85f + i * 0.25f) % 1.0f;
-                float mx = w * (0.69f - 0.145f * p);
-                float my = h * 0.50f - (float) Math.sin(p * Math.PI) * 16f * dp;
-                int a = Math.round(185f * beamAlpha * (float) Math.sin(p * Math.PI));
-                particlePaint.setAlpha(Math.max(0, a));
-                canvas.drawCircle(mx, my, (2.2f + 1.4f * (float) Math.sin(p * Math.PI)) * dp, particlePaint);
-            }
-            particlePaint.setAlpha(255);
-        }
+        float leftX = w * 0.08f;
+        float maxW = w * 0.47f;
 
         canvas.save();
         canvas.translate(slideX, 0f);
-        canvas.scale(panelScale, panelScale, cardCx, cardCy);
 
-        // Frosted dark glass backing card for crisp clock legibility on every theme & Fluffy Pup sky
-        tempRect.set(cardLeft, cardTop, cardRight, cardBottom);
-        hudBgPaint.setColor(theme.bgColor);
-        hudBgPaint.setAlpha(Math.round(205f * ease));
-        canvas.drawRoundRect(tempRect, 22f * dp, 22f * dp, hudBgPaint);
+        // 1. Auto-fit hero digits + side AM/PM & seconds stack so nothing ever clips or overflows
+        float heroSize = Math.min(h * 0.33f, w * 0.155f);
+        bigClockPaint.setTextSize(heroSize);
+        float heroW = bigClockPaint.measureText(cachedBigHourMin);
+        float sideStackW = 46f * dp;
+        if (heroW + sideStackW > maxW && heroW > 1f) {
+            heroSize *= Math.max(0.45f, (maxW - sideStackW) / heroW);
+            bigClockPaint.setTextSize(heroSize);
+            heroW = bigClockPaint.measureText(cachedBigHourMin);
+        }
 
-        hudBorderPaint.setColor(theme.primaryColor);
-        hudBorderPaint.setAlpha(Math.round(145f * ease));
-        hudBorderPaint.setStrokeWidth(1.5f * dp);
-        canvas.drawRoundRect(tempRect, 22f * dp, 22f * dp, hudBorderPaint);
+        Paint.FontMetrics heroFm = bigClockPaint.getFontMetrics();
+        float capH = -heroFm.ascent * 0.72f;
+        float baseY = h * 0.53f + capH * 0.36f;
 
-        // Tiny glowing "BUDDY CONTROLLED" status dot & caption inside card header
-        float innerLeft = cardLeft + 22f * dp;
-        float headerY = cardTop + 26f * dp;
-        particlePaint.setColor(theme.brightColor);
-        particlePaint.setAlpha(alpha);
-        canvas.drawCircle(innerLeft + 4f * dp, headerY - 3.5f * dp, 3.5f * dp, particlePaint);
-        particlePaint.setAlpha(255);
+        // 2. Clean spaced uppercase date + weather right above the hero digits
+        StringBuilder topMeta = new StringBuilder(cachedDateStr);
+        if (!weatherSummary.isEmpty()) {
+            topMeta.append("   •   ").append(weatherSummary.toUpperCase(Locale.US));
+        }
+        String topMetaStr = topMeta.toString();
+        float metaSize = 12.5f * dp;
+        datePaint.setTextSize(metaSize);
+        float metaW = datePaint.measureText(topMetaStr);
+        if (metaW > maxW && metaW > 1f) {
+            datePaint.setTextSize(metaSize * Math.max(0.70f, maxW / metaW));
+        }
+        datePaint.setColor(TEXT_MUTED);
+        datePaint.setAlpha(Math.round(215f * ease));
+        float dateY = baseY - capH - 18f * dp;
+        canvas.drawText(topMetaStr, leftX, dateY, datePaint);
 
-        menuLabelPaint.setColor(theme.primaryColor);
-        menuLabelPaint.setAlpha(Math.round(215f * ease));
-        menuLabelPaint.setTextSize(10.5f * dp);
-        canvas.drawText("BUDDY DESK CLOCK", innerLeft + 14f * dp, headerY, menuLabelPaint);
-        menuLabelPaint.setAlpha(255);
-
-        float clockY = cardCy + 18f * dp;
+        // 3. Minimalist hero HH:MM
         bigClockPaint.setColor(TEXT_PRIMARY);
         bigClockPaint.setAlpha(alpha);
-        bigClockPaint.setTextSize(Math.min(h * 0.28f, w * 0.135f));
-        canvas.drawText(cachedBigHourMin, innerLeft, clockY, bigClockPaint);
+        canvas.drawText(cachedBigHourMin, leftX, baseY, bigClockPaint);
         bigClockPaint.setAlpha(255);
 
-        float timeW = bigClockPaint.measureText(cachedBigHourMin);
-        datePaint.setColor(theme.primaryColor);
-        datePaint.setAlpha(alpha);
-        datePaint.setTextSize(Math.min(h * 0.085f, 24f * dp));
-        canvas.drawText(cachedSecStr, innerLeft + timeW + 8f * dp, clockY - 4f * dp, datePaint);
+        // 4. Stacked AM/PM (top) + ticking seconds (bottom) beside the digits
+        float sideX = leftX + heroW + 10f * dp;
+        menuLabelPaint.setColor(theme.primaryColor);
+        menuLabelPaint.setAlpha(Math.round(230f * ease));
+        menuLabelPaint.setTextSize(Math.max(10f * dp, heroSize * 0.145f));
+        canvas.drawText(cachedAmPmStr, sideX, baseY - capH + Math.max(12f * dp, heroSize * 0.16f), menuLabelPaint);
+        menuLabelPaint.setAlpha(255);
 
         datePaint.setColor(TEXT_MUTED);
-        datePaint.setAlpha(alpha);
-        datePaint.setTextSize(14f * dp);
-        StringBuilder meta = new StringBuilder(cachedDateStr);
-        if (!weatherSummary.isEmpty()) {
-            meta.append("  •  ").append(weatherSummary);
-        }
-        if (todayFocusMinutes > 0) {
-            meta.append("  •  Focus ").append(todayFocusMinutes).append("m");
-        }
-        canvas.drawText(meta.toString(), innerLeft, clockY + 32f * dp, datePaint);
-        datePaint.setAlpha(255);
+        datePaint.setAlpha(Math.round(220f * ease));
+        datePaint.setTextSize(Math.max(14f * dp, heroSize * 0.21f));
+        canvas.drawText(cachedSecStr, sideX, baseY - 2f * dp, datePaint);
 
+        // 5. Sleek 2.5dp minute progress bar underneath
+        float secFraction = (System.currentTimeMillis() % 60_000L) / 60_000f;
+        float barW = Math.min(maxW * 0.90f, heroW + 38f * dp);
+        float barH = 2.6f * dp;
+        float barTop = baseY + 18f * dp;
+
+        hudBgPaint.setColor(TEXT_MUTED);
+        hudBgPaint.setAlpha(Math.round(52f * ease));
+        tempRect.set(leftX, barTop, leftX + barW, barTop + barH);
+        canvas.drawRoundRect(tempRect, barH * 0.5f, barH * 0.5f, hudBgPaint);
+
+        hudBgPaint.setColor(theme.primaryColor);
+        hudBgPaint.setAlpha(Math.round(225f * ease));
+        tempRect.set(leftX, barTop, leftX + Math.max(barH * 2f, barW * secFraction), barTop + barH);
+        canvas.drawRoundRect(tempRect, barH * 0.5f, barH * 0.5f, hudBgPaint);
+
+        // 6. Quiet focus status line below the progress bar (only when active/logged)
+        if (focusRunning || todayFocusMinutes > 0) {
+            String focusMeta = focusRunning
+                    ? "FOCUSING NOW"
+                    : ("FOCUS  " + todayFocusMinutes + "M TODAY");
+            datePaint.setColor(theme.primaryColor);
+            datePaint.setAlpha(Math.round(190f * ease));
+            datePaint.setTextSize(11.5f * dp);
+            canvas.drawText(focusMeta, leftX, barTop + 21f * dp, datePaint);
+        }
+
+        datePaint.setAlpha(255);
         canvas.restore();
     }
 
